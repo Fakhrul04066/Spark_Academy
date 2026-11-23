@@ -1,5 +1,9 @@
 # Spark Academy landing polish
 
+## Current user adjustment
+
+The user requested the original content, fonts, spacing, layout and links back, keeping only the new colors. Those non-color changes below have been reverted to the original checkpoint, including the statistics `6–12`, `3`, `24/7`, `100%` and their English labels, the original Join Spark/Explore all courses links, icons and heading weights. Only the approved palette remains from the visual polish. The earlier requested removal of attendance/private-feedback marketing and the four matching feature/course animations remain in place. The ordered pass notes below describe the earlier iteration, not the current typography or copy.
+
 Branch: `codex/unslop-landing-polish`. The original landing source was checkpointed before editing so the changes can be reviewed with `git diff 9dc3510 -- spark-academy/src/components` from the workspace root.
 
 ## Sources and method

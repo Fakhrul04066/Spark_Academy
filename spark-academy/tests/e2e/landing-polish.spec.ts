@@ -10,6 +10,12 @@ test("landing lists four supported features and matches the course animation",as
  await expect(page.locator('.spark-landing')).not.toContainText(/attendance|private\s+(teacher\s+)?feedback|উপস্থিতি|ফিডব্যাক/i);
  await expect(features.locator('.storm-feature-index')).toHaveText(['01','02','03','04']);
  await expect(features.last()).toContainText('Smart Revision Tracker');
+ await expect(page.locator('.stat-grid strong')).toHaveText(['6–12','3','24/7','100%']);
+ await expect(page.locator('.stat-grid p')).toHaveText(['Class Coverage','Student · Teacher · Admin','Result Access','Digital Progress View']);
+ await expect(page.locator('.storm-join')).toHaveAttribute('href','#courses');
+ await expect(page.locator('.storm-explore')).toHaveAttribute('href','#courses');
+ await expect(page.locator('.storm-join-text')).toHaveText('JOIN SPARK');
+ await expect(page.locator('.storm-explore')).toHaveText('Explore all courses');
  const mobile=(page.viewportSize()?.width||1440)<=1120;
  if(!mobile){
   const course=page.locator('.storm-course-stack'),feature=page.locator('.storm-feature-stack');

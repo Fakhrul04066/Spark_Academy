@@ -3624,72 +3624,23 @@
 html:has(.spark-landing) { scroll-behavior:auto!important; }
 .spark-landing .storm-center-copy { animation:none!important; opacity:1!important; }
 
-/* Unslop polish: existing Spark brand and card geometry stay intact.
-   Method: Damir Sokolovsky, https://github.com/heydamir/unslop (CC BY 4.0).
-   1. Spacing: a shared rhythm below the established three-column hero. */
-.spark-landing .section,.spark-landing .storm-about,.spark-landing .app-section {padding-block:80px!important;}
-.spark-landing .section-head {margin-bottom:32px!important;}
-.spark-landing .course-grid,.spark-landing .features,.spark-landing .how {gap:24px!important;}
-.spark-landing .course-info,.spark-landing .feature,.spark-landing .step {padding:24px!important;}
-.spark-landing .course-tools {gap:16px;margin-bottom:24px!important;}
-.spark-landing .feature h3,.spark-landing .step h3 {margin-block:0 12px!important;}
-
-/* 2. Color: quiet ink surfaces, with the existing blue brand as the visual. */
+/* Retain only the approved Unslop colors; original type, spacing and layout.
+   Color guidance: Damir Sokolovsky, https://github.com/heydamir/unslop (CC BY 4.0). */
 .spark-landing {--brand:#175f70;--ink:#172b40;--muted:#465c70;}
 .spark-landing .storm-hero {background:#f5f8fb!important;}
-.spark-landing .storm-night-sky,.spark-landing .storm-bottom-fade {display:none!important;}
 .spark-landing .storm-courses,.spark-landing .storm-features {background:#eaf3fb!important;border-color:#d4e1ec!important;box-shadow:0 8px 24px #11182708!important;}
 .spark-landing .section,.spark-landing .storm-about,.spark-landing .app-section {background:#fbfcfe!important;}
 .spark-landing .section.gray,.spark-landing #faq {background:#f3f6f9!important;}
 .spark-landing .course .cover {background:#213f59!important;}
-.spark-landing .course .cover::before,.spark-landing .course .cover::after {display:none!important;}
 .spark-landing .course,.spark-landing .feature,.spark-landing .step {box-shadow:0 2px 8px #11182705!important;border-color:#dce4eb!important;}
 .spark-landing .statband {background:#eaf0f5!important;border:0!important;}
 .spark-landing .stat-grid strong {color:#172b40!important;}
 .spark-landing .stat-grid p {color:#465c70!important;}
-.spark-landing .storm-join {background:#173b53!important;box-shadow:none!important;border-color:#173b53!important;min-width:176px;max-width:100%;padding-inline:24px;}
-.spark-landing .storm-join::after {display:none!important;}
-.spark-landing .storm-join-text {text-shadow:none!important;}
-.spark-landing .storm-blackwind {display:none!important;}
-
-/* 3. Icons: consistent line controls; retain the four product illustrations. */
-.spark-landing .spark-line-icon {display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle;}
-.spark-landing .course .emoji .spark-line-icon {width:48px;height:48px;}
-.spark-landing .course .emoji {color:#d3e3ed!important;filter:none!important;opacity:1!important;transform:none!important;}
-.spark-landing .app-list>div {display:flex;align-items:center;gap:12px;padding-block:4px;}
-.spark-landing .app-list .spark-line-icon {color:#175f70;}
-.spark-landing #features .feature .ico.feature-illustration {width:56px!important;height:56px!important;margin-bottom:16px!important;}
-
-/* 4. Specific copy lives in reference-markup.ts. 5. Type: readable hierarchy. */
-.spark-landing .kicker,.spark-landing .storm-panel-head,.spark-landing .cover>p,.spark-landing .step .num {letter-spacing:0!important;text-transform:none!important;font-weight:500!important;}
-.spark-landing .section-head h2,.spark-landing .storm-about h2,.spark-landing .app-section h2,.spark-landing .cta h2 {font-size:clamp(28px,3vw,40px)!important;line-height:1.4!important;font-weight:500!important;letter-spacing:0!important;}
-.spark-landing .feature h3,.spark-landing .step h3,.spark-landing .course-info h4 {font-size:18px!important;line-height:1.5!important;font-weight:500!important;}
-.spark-landing .course-info p,.spark-landing .feature p,.spark-landing .step p,.spark-landing .section-head p {font-size:15px!important;line-height:1.8!important;color:#465c70!important;}
-.spark-landing .storm-panel-head {font-size:12px!important;}
-.spark-landing .storm-courses h2 em,.spark-landing .storm-features h2 em {font-style:normal!important;}
-.spark-landing .storm-join-text {font-weight:500!important;letter-spacing:0!important;text-transform:none!important;font-size:15px!important;}
-.spark-landing .stat-grid strong {font-size:32px!important;font-weight:500!important;font-variant-numeric:tabular-nums;}
-.spark-landing .phone {font-style:normal!important;transform:none!important;box-shadow:0 12px 32px #11182712!important;}
-
-/* 6. Layout: keep section order, navigation targets and both original orbits. */
-.spark-landing .features {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
-.spark-landing header .nav-actions>.spark-login-button {background:transparent!important;color:#172b40!important;border-color:transparent!important;box-shadow:none!important;border-radius:8px!important;}
-.spark-landing .nav-actions>.spark-enroll {background:#175f70!important;color:#fff!important;border-color:#175f70!important;border-radius:10px!important;}
-
-/* 7. Details: quiet controls, predictable radii and accessible focus. */
-.spark-landing .course,.spark-landing .feature,.spark-landing .step {border-radius:16px!important;}
-.spark-landing .storm-join {border-radius:10px!important;}
-.spark-landing .cta {padding:40px!important;border-radius:20px!important;}
-.spark-landing .spark-coming-soon {background:#edf2f6!important;color:#172b40!important;border:1px solid #d3dfe8!important;box-shadow:none!important;border-radius:8px!important;font-size:14px!important;font-weight:500!important;letter-spacing:0!important;}
-.spark-landing .coming-soon-wrap small {display:block;margin-top:8px;color:#465c70!important;}
-.spark-landing :is(a,button,input):focus-visible {outline:2px solid #175f70;outline-offset:4px;}
-
-/* 8. Existing logo, bolt, illustrations and labeled app preview stay the visual.
-   9. Only the requested card rotation moves; no new loops or button effects. */
-@media(max-width:700px) {
- .spark-landing .section,.spark-landing .storm-about,.spark-landing .app-section {padding-block:48px!important;}
- .spark-landing .features {grid-template-columns:1fr!important;}
- .spark-landing .course-grid,.spark-landing .features,.spark-landing .how {gap:16px!important;}
- .spark-landing .course-info,.spark-landing .feature,.spark-landing .step {padding:20px!important;}
- .spark-landing .cta {padding:32px 24px!important;}
-}
+.spark-landing .storm-join {background:#173b53!important;box-shadow:none!important;border-color:#173b53!important;}
+.spark-landing .storm-join::after {background:#173b53!important;}
+.spark-landing .storm-blackwind {background:none!important;}
+.spark-landing .course-info p,.spark-landing .feature p,.spark-landing .step p,.spark-landing .section-head p {color:#465c70!important;}
+.spark-landing header .nav-actions>.spark-login-button {background:transparent!important;color:#172b40!important;border-color:transparent!important;box-shadow:none!important;}
+.spark-landing .nav-actions>.spark-enroll {background:#175f70!important;color:#fff!important;border-color:#175f70!important;}
+.spark-landing .spark-coming-soon {background:#edf2f6!important;color:#172b40!important;border-color:#d3dfe8!important;box-shadow:none!important;}
+.spark-landing .coming-soon-wrap small {color:#465c70!important;}

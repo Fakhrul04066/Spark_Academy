@@ -6,8 +6,9 @@ test("landing lists four supported features and matches the course animation",as
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto("/");
  const features=page.locator('.storm-feature-tile');
- await expect(features).toHaveCount(4);await expect(page.locator('#features .feature')).toHaveCount(4);
- await expect(page.locator('.spark-landing')).not.toContainText(/attendance|private\s+(teacher\s+)?feedback|উপস্থিতি|ফিডব্যাক/i);
+ await expect(features).toHaveCount(4);await expect(page.locator('#features .feature')).toHaveCount(6);
+ await expect(page.locator('#home')).not.toContainText(/attendance|private\s+(teacher\s+)?feedback|উপস্থিতি|ফিডব্যাক/i);
+ await expect(page.locator('#features h3')).toHaveText(['Exam & Ranking','Progress Analytics','Anonymous Photo, Voice & Text Q&A','Smart Attendance','Private Teacher Feedback','Smart Revision Tracker']);
  await expect(features.locator('.storm-feature-index')).toHaveText(['01','02','03','04']);
  await expect(features.last()).toContainText('Smart Revision Tracker');
  await expect(page.locator('.stat-grid strong')).toHaveText(['6–12','3','24/7','100%']);

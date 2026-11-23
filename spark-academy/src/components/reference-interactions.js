@@ -55,7 +55,7 @@ function mountDesktopOrbits(page,on,motion){
   const states=[],observers=[],controls=[];
   let frame=0,previous=0,disposed=false;
   function start(){if(!frame&&!disposed&&!document.hidden){previous=performance.now();frame=requestAnimationFrame(animate);}}
-  const configs=[['.storm-course-stack','.storm-course-tile','courses',1],['.storm-feature-stack','.storm-feature-tile','features',-1]];
+  const configs=[['.storm-course-stack','.storm-course-tile','courses',1],['.storm-feature-stack','.storm-feature-tile','features',1]];
   for(const [selector,cardSelector,label,direction] of configs){
     const root=page.querySelector(selector);if(!root)continue;
     const cards=[...root.querySelectorAll(cardSelector)];if(!cards.length)continue;

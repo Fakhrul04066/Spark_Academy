@@ -36,6 +36,6 @@ Smart Attendance and Private Teacher Feedback were removed from the hero cards, 
 
 ## Review and validation
 
-Check desktop and mobile screenshots, course search/filtering, course dialog, FAQ, navigation, four feature cards, matching circular transforms/direction, native mobile swipe, reduced motion and horizontal overflow. Compare hero stage/card sizes to the pinned GitHub fixture. Production build and anonymous public-URL checks are required before reporting the deployment as complete.
+Validated desktop and mobile screenshots, course filtering, course dialog, FAQ, keyboard navigation, four feature cards, matching circular transforms/direction, native mobile swipe, reduced motion and horizontal overflow. Hero stage/card sizes match the pinned GitHub fixture. All 12 local browser checks passed. The Vercel production build succeeded; all six anonymous public-URL checks passed, and the public page returned HTTP 200. Live result: https://spark-academy-pied.vercel.app/?v=unslop-four-features.
 
 Remaining follow-up: the legacy stylesheet contains many historical overrides. Consolidating it should be a separate task with visual regression checks, rather than being mixed into this polish pass. Existing branded gradient artwork and explicitly requested looping card motion are intentional exceptions to the generic Unslop checklist.

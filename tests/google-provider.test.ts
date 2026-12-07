@@ -18,5 +18,7 @@ it("keeps password login available without registering a broken Google provider"
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "");
   vi.resetModules();
   const { authOptions } = await import("../src/lib/auth");
-  expect(authOptions.providers.map((p) => p.id)).toEqual(["credentials"]);
+  expect(authOptions.providers.map((p) => p.options?.id ?? p.id)).toEqual([
+    "credentials", "guardian",
+  ]);
 });

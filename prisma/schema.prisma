@@ -71,6 +71,7 @@ model User {
   updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
   qaAccess         QaAccess[]
   qaBookmarks      QaBookmark[]
+  guardianCredential GuardianCredential?
   enrollments      Enrollment[]
   assignments      TeacherAssignment[]
   classRecords     TeacherClassRecord[]
@@ -88,6 +89,15 @@ model User {
   audio            AudioAttachment[]
   audit            AuditLog[]
   fees             StudentFee[]
+}
+
+model GuardianCredential {
+  studentId         String   @id
+  passwordHash      String
+  encryptedPassword String
+  version           Int      @default(0)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  student           User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }
 
 model StudentFee {

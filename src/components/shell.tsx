@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Brand } from "./brand";
+import { Brand, BrandWordmark } from "./brand";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { signOut } from "next-auth/react";
@@ -19,6 +19,14 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
+import { GuardianSignOut } from "./guardian-sign-out";
+const guardianLinks = [
+  ["dashboard", "Dashboard"],
+  ["#student-profile", "Student profile"],
+  ["#student-courses", "Enrolled courses"],
+  ["#student-results", "Results"],
+  ["#student-attendance", "Attendance"],
+] as const;
 const icons: Record<string, typeof BookOpen> = {
   dashboard: LayoutDashboard,
   exams: ClipboardCheck,
@@ -37,7 +45,7 @@ export function Shell({
   initialAvatar,
   children,
 }: {
-  role: keyof typeof navigation;
+  role: keyof typeof navigation | "GUARDIAN";
   name: string;
   initialAvatar?: string;
   children: React.ReactNode;
@@ -58,16 +66,18 @@ export function Shell({
   const pathname = usePathname();
   const base = "/" + role.toLowerCase();
   const section = pathname.split("/")[2] || "dashboard";
+  const guardian = role === "GUARDIAN";
+  const links = guardian ? guardianLinks : navigation[role];
   const qaBoard = section === "questions" && role !== "ADMIN";
   const sectionName = section === "questions"
     ? "Q&A"
     : section === "resources" && role !== "ADMIN"
       ? "Spark Hub"
-    : navigation[role].find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
+    : links.find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
   return (
     <div className="app-shell" lang="en">
       <aside className={`sidebar ${open ? "open" : ""}`}>
-        <Brand />
+        {guardian ? <Link href={base} className="brand" aria-label="Guardian dashboard"><BrandWordmark /></Link> : <Brand />}
         <button
           type="button"
           aria-label="Close navigation"
@@ -78,14 +88,14 @@ export function Shell({
         </button>
         <div className="eyebrow px-3">{role.toLowerCase()} workspace</div>
         <nav>
-          {navigation[role].filter(([key]) =>
+          {links.filter(([key]) =>
             key === "attendance"
               ? role === "TEACHER"
               : !(key === "resources" && role !== "ADMIN") &&
                 !["settings", "notifications", "progress", "routines"].includes(key),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;
-            const href = key === "dashboard" ? base : `${base}/${key}`;
+            const href = key === "dashboard" ? base : key.startsWith("#") ? base + key : `${base}/${key}`;
             return (
               <Link
                 key={key}
@@ -99,7 +109,7 @@ export function Shell({
             );
           })}
         </nav>
-        <div className="sidebar-note">
+        {!guardian && <div className="sidebar-note">
           <strong>A focused academic workspace.</strong>
           <p className="mt-2">
             Everything you need to keep your academic activity organized.
@@ -107,7 +117,7 @@ export function Shell({
           <Link href="/" className="text-slate-700 flex mt-3">
             Visit website <ArrowUpRight size={13} />
           </Link>
-        </div>
+        </div>}
       </aside>
       <div>
         <header className="topbar">
@@ -130,20 +140,20 @@ export function Shell({
             )}
           </div>
           <div className="topbar-actions">
-            <Link className="avatar" href={`${base}/${role === "ADMIN" ? "settings" : "profile"}`} aria-label="My profile">
+            <Link className="avatar" href={guardian ? "#student-profile" : `${base}/${role === "ADMIN" ? "settings" : "profile"}`} aria-label={guardian ? "Student profile" : "My profile"}>
               {avatar ? <img src={avatar} alt="Your profile photo" onError={() => setAvatar("")} /> : displayName.slice(0, 1)}
             </Link>
             <div className="user-name">
               <strong className="text-xs">{displayName}</strong>
               <p className="text-[10px] capitalize">{role.toLowerCase()}</p>
             </div>
-            <button
+            {guardian ? <GuardianSignOut /> : <button
               aria-label="Sign out"
               className="btn secondary small"
               onClick={() => signOut({ callbackUrl: "/login" })}
             >
               <LogOut size={15} />
-            </button>
+            </button>}
           </div>
         </header>
         <main className="content">{children}</main>

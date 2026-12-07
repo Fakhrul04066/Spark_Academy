@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { GoogleSignInError, resolveGoogleStudent } from "@/services/google-signin";
 import { compare } from "bcryptjs";
+import { verifyGuardianPassword } from "@/services/guardian-credentials";
 import { db } from "./db";
 import { check, limit, hashToken } from "./security";
 export const authOptions: NextAuthOptions = {
@@ -71,6 +72,27 @@ export const authOptions: NextAuthOptions = {
         }
       },
     }),
+    Credentials({
+      id: "guardian",
+      name: "Guardian",
+      credentials: {
+        email: { label: "Student email", type: "email" },
+        password: { label: "Guardian password", type: "password" },
+      },
+      async authorize(c, req) {
+        if (!c?.email || c.email.length > 254 || !c.password || !/^[A-Za-z0-9_-]{32}$/.test(c.password)) return null;
+        const email = c.email.trim().toLowerCase();
+        if (!email.includes("@")) return null;
+        try {
+          const ip = String(req.headers?.["x-forwarded-for"] || "local").split(",")[0].trim();
+          await limit("guardian-ip:" + hashToken(ip), 60);
+          await limit("guardian-login:" + hashToken(email), 10);
+          return await verifyGuardianPassword(email, c.password);
+        } catch {
+          return null;
+        }
+      },
+    }),
   ],
   callbacks: {
     async signIn({ account, profile }) {
@@ -95,6 +117,9 @@ export const authOptions: NextAuthOptions = {
         delete token.picture;
         return token;
       }
+      if (user && account?.provider === "guardian") {
+        return { sub: user.id, role: "GUARDIAN", guardianVersion: (user as { version?: number }).version };
+      }
       if (user) {
         token.uid = user.id;
         token.version = (user as unknown as { version: number }).version;
@@ -102,6 +127,9 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
+      if (token.role === "GUARDIAN" && typeof token.guardianVersion === "number" && token.sub) {
+        return { expires: session.expires, guardian: { studentId: token.sub, version: token.guardianVersion } };
+      }
       if (session.user) {
         (session.user as unknown as { id: string; version: number }).id =
           String(token.uid);
@@ -130,6 +158,27 @@ export async function currentUser() {
     },
   });
   return u?.active && u.sessionVersion === identity.version ? u : null;
+}
+export async function currentGuardian() {
+  const session = await getServerSession(authOptions);
+  const identity = (session as { guardian?: { studentId: string; version: number } } | null)?.guardian;
+  if (!identity) return null;
+  const credential = await db.guardianCredential.findFirst({
+    where: {
+      studentId: identity.studentId,
+      version: identity.version,
+      student: { role: "STUDENT", active: true, enrollments: { some: {} } },
+    },
+    select: {
+      student: {
+        select: {
+          id: true, name: true, email: true, role: true, active: true,
+          sessionVersion: true, emailReminders: true,
+        },
+      },
+    },
+  });
+  return credential ? { role: "GUARDIAN" as const, student: credential.student } : null;
 }
 export async function requireUser() {
   const u = await currentUser();

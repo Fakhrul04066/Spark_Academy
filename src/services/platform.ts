@@ -1,3 +1,4 @@
+import { ensureGuardianCredential } from "@/services/guardian-credentials";
 import { checkQaStaffAccess, createQaQuestion } from "./qa-access";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -1483,11 +1484,15 @@ export async function mutate(
         : await db.chapter.create({ data: d });
       break;
     }
-    case "enrollments":
-      result = await db.enrollment.create({
-        data: fields.enrollments.parse(data),
+    case "enrollments": {
+      const enrollment = fields.enrollments.parse(data);
+      result = await db.$transaction(async (tx) => {
+        const created = await tx.enrollment.create({ data: enrollment });
+        await ensureGuardianCredential(tx, enrollment.userId);
+        return created;
       });
       break;
+    }
     case "assignments":
       result = await db.teacherAssignment.create({
         data: fields.assignments.parse(data),

@@ -16,6 +16,10 @@ import { moveDay, weekDays } from "@/lib/dashboard";
 
 type Row = Record<string, any>;
 type Role = "STUDENT" | "TEACHER" | "ADMIN";
+
+function DashboardItem({ href, children }: { href?: string; children: React.ReactNode }) {
+  return href ? <Link href={href}>{children}</Link> : <a>{children}</a>;
+}
 const number = (value: number) =>
   new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
 const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -34,8 +38,9 @@ const time = (value: string) =>
 async function readPage(
   resource: string,
   signal?: AbortSignal,
+  apiBase = "/api/",
 ): Promise<Row[]> {
-  const response = await fetch("/api/" + resource, {
+  const response = await fetch(apiBase + resource, {
     cache: "no-store",
     signal,
   });
@@ -67,8 +72,10 @@ export function StudyDashboard({
   data,
   catalog,
   base,
+  readOnly = false,
 }: {
   role: Role;
+  readOnly?: boolean;
   name: string;
   data: Row;
   catalog: Row;
@@ -162,7 +169,7 @@ export function StudyDashboard({
               year: "numeric",
             })}
           </span>
-          <Link
+          {!readOnly && <Link
             className="desk-button"
             href={`${base}/${student ? (data.revisions ? "revision" : "lessons") : role === "ADMIN" ? "students" : "lessons"}`}
           >
@@ -174,7 +181,7 @@ export function StudyDashboard({
                 ? "Manage students"
                 : "Manage lessons"}
             <ArrowRight size={16} strokeWidth={1.5} />
-          </Link>
+          </Link>}
         </div>
       </header>
       {role !== "TEACHER" && <div className="desk-overview" aria-label="Academic overview">
@@ -187,7 +194,7 @@ export function StudyDashboard({
         ))}
       </div>}
       <div className={role === "TEACHER" ? undefined : "desk-main-grid"}>
-        <DailyRoutine catalog={catalog} base={base} student={student} />
+        <DailyRoutine catalog={catalog} base={base} student={student} apiBase={readOnly ? "/api/guardian/" : "/api/"} />
         {role !== "TEACHER" && <AttendanceOverview
           summary={summary}
           percentage={data.attendance}
@@ -222,13 +229,13 @@ export function StudyDashboard({
             title={student ? "Learning progress" : "Academic progress"}
             id="progress-title"
           >
-            <Link
+            {!readOnly && <Link
               className="desk-text-link"
               href={`${base}/${student ? "lessons" : "results"}`}
             >
               {student ? "Open lessons" : "View results"}
               <ArrowRight size={16} strokeWidth={1.5} />
-            </Link>
+            </Link>}
           </PanelHeading>
           <p className="desk-description">
             {student
@@ -298,12 +305,12 @@ export function StudyDashboard({
           aria-labelledby="revision-title"
         >
           <PanelHeading title="Revision plan" id="revision-title">
-            <Link
+            {!readOnly && <Link
               className="desk-text-link"
               href={`${base}/${role === "ADMIN" ? "revision-schedules" : "revision"}`}
             >
               Open planner
-            </Link>
+            </Link>}
           </PanelHeading>
           <p className="desk-description">
             {student
@@ -346,10 +353,10 @@ export function StudyDashboard({
           aria-labelledby="performance-title"
         >
           <PanelHeading title="Exam performance" id="performance-title">
-            <Link href={`${base}/results`} className="desk-text-link">
+            {!readOnly && <Link href={`${base}/results`} className="desk-text-link">
               All results
               <ArrowRight size={16} strokeWidth={1.5} />
-            </Link>
+            </Link>}
           </PanelHeading>
           {scores.length ? (
             <>
@@ -368,7 +375,7 @@ export function StudyDashboard({
               </p>
               <div className="desk-latest-results">
                 {recent.slice(0, 2).map((result) => (
-                  <Link href={`${base}/results`} key={result.id}>
+                  <DashboardItem href={readOnly ? undefined : `${base}/results`} key={result.id}>
                     <div>
                       <h3>{result.title}</h3>
                       <span>
@@ -378,7 +385,7 @@ export function StudyDashboard({
                       </span>
                     </div>
                     <strong>{number(result.percentage)}%</strong>
-                  </Link>
+                  </DashboardItem>
                 ))}
               </div>
             </>
@@ -391,10 +398,10 @@ export function StudyDashboard({
         </section>
         <section className="desk-panel" aria-labelledby="questions-title">
           <PanelHeading title="Recent Q&A" id="questions-title">
-            <Link className="desk-text-link" href={`${base}/questions`}>
+            {!readOnly && <Link className="desk-text-link" href={`${base}/questions`}>
               Open Q&A
               <ArrowRight size={16} strokeWidth={1.5} />
-            </Link>
+            </Link>}
           </PanelHeading>
           <p className="desk-description">
             {student
@@ -404,19 +411,19 @@ export function StudyDashboard({
           {catalog.questions?.length ? (
             <div className="desk-question-list">
               {catalog.questions.slice(0, 3).map((question: Row) => (
-                <Link href={`${base}/questions`} key={question.id}>
+                <DashboardItem href={readOnly ? undefined : `${base}/questions`} key={question.id}>
                   <h3>{question.topic}</h3>
                   <span
                     className={question.replies.length ? "desk-answered" : ""}
                   >
                     {question.replies.length ? "Answered" : "Awaiting a reply"}
                   </span>
-                </Link>
+                </DashboardItem>
               ))}
             </div>
           ) : (
             <p className="desk-quiet-empty">
-              No questions yet. Ask whenever you get stuck on a topic.
+              {readOnly ? "No questions recorded yet." : "No questions yet. Ask whenever you get stuck on a topic."}
             </p>
           )}
         </section>
@@ -424,15 +431,15 @@ export function StudyDashboard({
       </>}
       <section className="desk-panel" aria-labelledby="exams-title">
         <PanelHeading title="Examinations" id="exams-title">
-          <Link href={`${base}/exams`} className="desk-text-link">
+          {!readOnly && <Link href={`${base}/exams`} className="desk-text-link">
             All exams
             <ArrowRight size={16} strokeWidth={1.5} />
-          </Link>
+          </Link>}
         </PanelHeading>
         {exams.length ? (
           <div className="desk-exams">
             {exams.slice(0, 3).map((exam) => (
-              <Link href={`${base}/exams`} key={exam.id}>
+              <DashboardItem href={readOnly ? undefined : `${base}/exams`} key={exam.id}>
                 <h3>{exam.title}</h3>
                 <p>
                   {exam.durationMinutes} minutes · {exam._count.questions}{" "}
@@ -447,7 +454,7 @@ export function StudyDashboard({
                       })
                     : "Available now"}
                 </span>
-              </Link>
+              </DashboardItem>
             ))}
           </div>
         ) : (
@@ -465,7 +472,9 @@ function DailyRoutine({
   catalog,
   base,
   student,
+  apiBase,
 }: {
+  apiBase: string;
   catalog: Row;
   base: string;
   student: boolean;
@@ -484,7 +493,7 @@ function DailyRoutine({
   useEffect(() => {
     if (!student) return;
     const controller = new AbortController();
-    readPage(`routines?attendanceWeek=${weekStart}`, controller.signal)
+    readPage(`routines?attendanceWeek=${weekStart}`, controller.signal, apiBase)
       .then((rows) => {
         if (!controller.signal.aborted) setAttendanceWeek({ start: weekStart, rows });
       })
@@ -492,7 +501,7 @@ function DailyRoutine({
         if (!controller.signal.aborted) setAttendanceWeek(undefined);
       });
     return () => controller.abort();
-  }, [student, weekStart]);
+  }, [student, weekStart, apiBase]);
 
   const select = (day: string) => {
     if (day) {
@@ -508,7 +517,7 @@ function DailyRoutine({
       setRoutines([]);
       setHasMore(false);
     }
-    readPage(`routines?date=${selected}&page=${page}`, controller.signal)
+    readPage(`routines?date=${selected}&page=${page}`, controller.signal, apiBase)
       .then((rows) => {
         if (!controller.signal.aborted) {
           setRoutines((previous) =>
@@ -524,7 +533,7 @@ function DailyRoutine({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [selected, page, retry]);
+  }, [selected, page, retry, apiBase]);
   const today = dhakaDate();
   return (
     <section className="desk-panel desk-agenda" aria-labelledby="routine-title">
@@ -671,9 +680,11 @@ function DailyRoutine({
             <div>
               <h3>No classes on this day</h3>
               <p>
-                {student
-                  ? "There’s room for a lesson, a question, or a little revision."
-                  : "Scheduled classes will appear here once a routine is added."}
+                {base === "/guardian"
+                  ? "No classes are scheduled for this student today."
+                  : student
+                    ? "There’s room for a lesson, a question, or a little revision."
+                    : "Scheduled classes will appear here once a routine is added."}
               </p>
             </div>
           </div>

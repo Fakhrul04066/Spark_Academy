@@ -7,11 +7,14 @@ import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
 import { BillingAdmin } from "@/components/billing";
 import { TeacherPayments } from "@/components/teacher-payments";
+import { GuardianAdmin } from "@/components/guardian-admin";
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ role: string; section?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { role, section } = await params;
   const key = role.toUpperCase() as keyof typeof navigation;
@@ -30,7 +33,8 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
-      {module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({
+      {module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
+      module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({
         where: { role: "STUDENT" }, orderBy: { name: "asc" }, select: { id: true, name: true, studentCode: true, email: true },
       })} /> : module === "teacher-payments" ? <TeacherPayments teachers={key === "ADMIN" ? await db.user.findMany({
         where: { role: "TEACHER" }, orderBy: { name: "asc" }, select: { id: true, name: true, teacherCode: true },

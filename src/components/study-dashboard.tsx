@@ -146,7 +146,7 @@ export function StudyDashboard({
               : " · Spark Academy"}
           </p>
           <h1>
-            {student
+            {readOnly ? "Your student dashboard" : student
               ? "Your study overview"
               : role === "TEACHER"
                 ? "Your teaching day"
@@ -185,7 +185,7 @@ export function StudyDashboard({
         </div>
       </header>
       {role !== "TEACHER" && <div className="desk-overview" aria-label="Academic overview">
-        {metrics.map((metric) => (
+        {(readOnly ? metrics.slice(0, -1) : metrics).map((metric) => (
           <a href={metric.href} key={metric.label} className="desk-metric">
             <span>{metric.label}</span>
             <strong>{metric.value}</strong>
@@ -219,7 +219,7 @@ export function StudyDashboard({
           </div>
         </section>
       ) : <>
-      <div className="desk-secondary-grid">
+      <div className={readOnly ? undefined : "desk-secondary-grid"}>
         <section
           className="desk-panel"
           id="learning-progress"
@@ -299,7 +299,7 @@ export function StudyDashboard({
             </div>
           )}
         </section>
-        <section
+        {!readOnly && <section
           className="desk-panel desk-revisions"
           id="revision-plan"
           aria-labelledby="revision-title"
@@ -344,9 +344,9 @@ export function StudyDashboard({
               No revisions scheduled. Your next review dates will appear here.
             </p>
           )}
-        </section>
+        </section>}
       </div>
-      <div className="desk-main-grid">
+      <div className={readOnly ? undefined : "desk-main-grid"}>
         <section
           className="desk-panel"
           id="exam-performance"
@@ -396,7 +396,7 @@ export function StudyDashboard({
             </div>
           )}
         </section>
-        <section className="desk-panel" aria-labelledby="questions-title">
+        {!readOnly && <section className="desk-panel" aria-labelledby="questions-title">
           <PanelHeading title="Recent Q&A" id="questions-title">
             {!readOnly && <Link className="desk-text-link" href={`${base}/questions`}>
               Open Q&A
@@ -426,7 +426,7 @@ export function StudyDashboard({
               {readOnly ? "No questions recorded yet." : "No questions yet. Ask whenever you get stuck on a topic."}
             </p>
           )}
-        </section>
+        </section>}
       </div>
       </>}
       <section className="desk-panel" aria-labelledby="exams-title">

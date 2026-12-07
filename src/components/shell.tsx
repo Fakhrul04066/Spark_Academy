@@ -24,7 +24,7 @@ const guardianLinks = [
   ["dashboard", "Dashboard"],
   ["#student-profile", "Student profile"],
   ["#student-courses", "Enrolled courses"],
-  ["#student-results", "Results"],
+  ["#student-payments", "Due payments"],
   ["#student-attendance", "Attendance"],
 ] as const;
 const icons: Record<string, typeof BookOpen> = {
@@ -122,14 +122,14 @@ export function Shell({
       <div>
         <header className="topbar">
           <div className="topbar-section">
-            <button
+            {!guardian && <button
               aria-label="Toggle navigation"
               aria-expanded={open}
               className="btn secondary small mobile-menu"
               onClick={() => setOpen(!open)}
             >
               <Menu size={18} />
-            </button>
+            </button>}
             {qaBoard ? (
               <h1 className="topbar-qa-title">
                 <span aria-hidden="true"><MessageCircle size={17} /></span>

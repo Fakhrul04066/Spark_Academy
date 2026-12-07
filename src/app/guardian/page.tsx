@@ -1,9 +1,14 @@
 import { redirect } from "next/navigation";
 import { currentGuardian } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { readBilling } from "@/services/billing";
+import { dhakaDate } from "@/lib/domain";
 import { getData } from "@/services/platform";
 import { Shell } from "@/components/shell";
 import { StudyDashboard } from "@/components/study-dashboard";
+
+const money = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", currencyDisplay: "narrowSymbol" });
+const dueDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" });
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +17,7 @@ export default async function GuardianPage() {
   if (!guardian) redirect("/guardian/login");
 
   const { student } = guardian;
-  const [profile, catalog, data, progress, exams, results, revisions, questions, attendance] = await Promise.all([
+  const [profile, catalog, data, progress, exams, results, billing, attendance] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: student.id },
       select: {
@@ -25,13 +30,7 @@ export default async function GuardianPage() {
     getData(student, "progress", new URLSearchParams()),
     getData(student, "exams", new URLSearchParams("open=true")),
     getData(student, "results", new URLSearchParams()),
-    getData(student, "revision-schedules", new URLSearchParams()),
-    db.anonymousQuestion.findMany({
-      where: { userId: student.id, hidden: false },
-      select: { id: true, topic: true, replies: { select: { id: true }, take: 1 } },
-      orderBy: { createdAt: "desc" },
-      take: 3,
-    }),
+    readBilling(student),
     db.attendanceRecord.findMany({
       where: { userId: student.id },
       select: { id: true, present: true, session: { select: { date: true, batch: { select: { name: true } } } } },
@@ -43,10 +42,11 @@ export default async function GuardianPage() {
   // getData supplies the same student-scoped summaries as the existing dashboard.
   const dashboard = data as React.ComponentProps<typeof StudyDashboard>["data"];
   const dashboardCatalog = catalog as React.ComponentProps<typeof StudyDashboard>["catalog"];
-  const recentResults = results as { id: string; title: string; subject: string; score: number | null; total: number | null; percentage: number }[];
+  const outstandingFees = billing.fees.filter((fee) => fee.dueMinor > 0).reverse();
+  const today = dhakaDate();
   return <Shell role="GUARDIAN" name={student.name}>
     <StudyDashboard role="STUDENT" name={student.name} data={dashboard} base="/guardian" readOnly
-      catalog={{ batches: dashboardCatalog.batches, teachers: dashboardCatalog.teachers, progress, exams, results, revisions, questions }} />
+      catalog={{ batches: dashboardCatalog.batches, teachers: dashboardCatalog.teachers, progress, exams, results }} />
     <div className="study-dashboard mt-5">
       <div className="desk-secondary-grid">
         <section className="desk-panel" id="student-profile">
@@ -67,16 +67,19 @@ export default async function GuardianPage() {
           </li>)}</ul>
         </section>
       </div>
-      <section className="desk-panel" id="student-results">
-        <div className="desk-panel-heading"><h2>Released results</h2></div>
-        {recentResults.length ? <div className="table-scroll" role="region" aria-label="Released results" tabIndex={0}>
-          <table><thead><tr><th>Exam</th><th>Subject</th><th>Score</th><th>Percentage</th></tr></thead>
-            <tbody>{recentResults.map((result) => <tr key={result.id}>
-              <td>{result.title}</td><td>{result.subject}</td>
-              <td>{result.score ?? "—"} / {result.total ?? "—"}</td><td>{result.percentage}%</td>
+      <section className="desk-panel" id="student-payments" aria-labelledby="student-payments-title">
+        <div className="desk-panel-heading"><h2 id="student-payments-title">Student due payments</h2></div>
+        <p>Total outstanding <strong>{money.format(billing.totalDueMinor / 100)}</strong></p>
+        {outstandingFees.length ? <div className="table-scroll" role="region" aria-label="Outstanding fees" tabIndex={0}>
+          <table><thead><tr><th>Fee</th><th>Due date</th><th>Amount due</th><th>Status</th></tr></thead>
+            <tbody>{outstandingFees.map((fee) => <tr key={fee.id}>
+              <td>{fee.title}</td>
+              <td><time dateTime={fee.dueDate}>{dueDate.format(new Date(fee.dueDate + "T00:00:00+06:00"))}</time></td>
+              <td>{money.format(fee.dueMinor / 100)}</td>
+              <td>{fee.dueDate < today ? "Overdue" : fee.dueDate === today ? "Due today" : "Upcoming"}</td>
             </tr>)}</tbody>
           </table>
-        </div> : <p className="desk-quiet-empty">No exam results have been released yet.</p>}
+        </div> : <p className="desk-quiet-empty">No outstanding fees.</p>}
       </section>
       <section className="desk-panel" id="student-attendance">
         <div className="desk-panel-heading"><h2>Recent attendance</h2></div>

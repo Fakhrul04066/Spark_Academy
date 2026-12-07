@@ -70,6 +70,9 @@ test("Guardian credentials follow enrollment and only grant read access to the l
       batchId: course.id, date: "2026-12-01",
       records: { create: [{ userId: student.id, present: true }, { userId: otherStudent.id, present: false }] },
     } });
+    const fee = await db.studentFee.create({ data: { requestId: randomUUID(), userId: student.id, title: "Guardian test tuition", amountMinor: 150_000, dueDate: "2026-12-01" } });
+    await db.feePayment.create({ data: { requestId: randomUUID(), feeId: fee.id, amountMinor: 50_000, paidAt: new Date(), method: "Cash" } });
+    await db.studentFee.create({ data: { requestId: randomUUID(), userId: otherStudent.id, title: "Other student fee", amountMinor: 90_000, dueDate: "2026-12-01" } });
     await adminPage.goto("/admin/guardian-access?q=" + encodeURIComponent(otherStudent.email) + "&status=missing");
     await expect(adminPage.getByRole("cell", { name: "Pending", exact: true })).toBeVisible();
     await adminPage.getByRole("button", { name: "Generate", exact: true }).click();
@@ -102,9 +105,16 @@ test("Guardian credentials follow enrollment and only grant read access to the l
 
     await guardianLogin(guardianPassword);
     await expect(guardianPage).toHaveURL(/\/guardian$/, { timeout: 120_000 });
-    await expect(guardianPage.getByRole("heading", { name: "Your study overview" })).toBeVisible();
+    await expect(guardianPage.getByRole("heading", { name: "Your student dashboard" })).toBeVisible();
     await expect(guardianPage.getByRole("heading", { name: "Enrolled courses" })).toBeVisible();
     await expect(guardianPage.getByText(student.email)).toBeVisible();
+    const fees = guardianPage.getByRole("region", { name: "Outstanding fees" });
+    await expect(fees.getByRole("row", { name: /Guardian test tuition.*1 Dec 2026.*1,000/ })).toBeVisible();
+    await expect(fees.getByText("Other student fee")).toHaveCount(0);
+    for (const name of ["Revision plan", "Recent Q&A", "Released results"]) {
+      await expect(guardianPage.getByRole("heading", { name, exact: true })).toHaveCount(0);
+    }
+    await expect(guardianPage.getByRole("button", { name: "Toggle navigation" })).toHaveCount(0);
     const attendanceRow = guardianPage.getByRole("region", { name: "Attendance records" }).getByRole("row", { name: new RegExp(attendance.date) });
     await expect(attendanceRow.getByRole("cell", { name: "Present" })).toBeVisible();
     await expect(attendanceRow.getByRole("cell", { name: "Absent" })).toHaveCount(0);
@@ -112,7 +122,7 @@ test("Guardian credentials follow enrollment and only grant read access to the l
     await expect(guardianPage.getByRole("link", { name: "Open lessons" })).toHaveCount(0);
     for (const width of [390, 768, 1440]) {
       await guardianPage.setViewportSize({ width, height: 900 });
-      await expect(guardianPage.getByRole("heading", { name: "Your study overview" })).toBeVisible();
+      await expect(guardianPage.getByRole("heading", { name: "Your student dashboard" })).toBeVisible();
       expect(await guardianPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
     expect((await guardianContext.request.get("/api/guardian/routines")).status()).toBe(200);

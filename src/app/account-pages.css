@@ -1561,6 +1561,7 @@
 
 .spark-login {
   font-family: Poppins, Arial, sans-serif;
+  background: var(--site-page-background);
 }
 
 .spark-login .login-card h1, .spark-signup .signup-card h1 {

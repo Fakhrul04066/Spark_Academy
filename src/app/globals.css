@@ -3,6 +3,8 @@
 @import "./public-site.css";
 @import "./study-dashboard.css";
 :root {
+  --public-canvas: #0a0a0a;
+  --site-page-background: #141414;
   --background: #f8fafc;
   --foreground: #102a43;
   --primary: #059669;
@@ -14,10 +16,10 @@
 }
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--public-canvas);
+  color: var(--site-text);
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 14px;
+  font-size: 1rem;
   line-height: 1.6;
 }
 a {
@@ -1111,10 +1113,10 @@ th {
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid #d2e9d9;
+  border: 1px solid #48785e;
   border-radius: 10px;
-  background: #eaf6ed;
-  color: #137644;
+  background: #19372b;
+  color: #a8e7c3;
 }
 @media (max-width: 480px) {
   .topbar {
@@ -2024,67 +2026,6 @@ body {
   flex-wrap: wrap;
   gap: 16px;
 }
-.revision-date {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  position: relative;
-  cursor: pointer;
-}
-.revision-date input {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 64px;
-  height: 64px;
-  opacity: 0;
-  cursor: pointer;
-}
-.revision-date > span {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border: 2px solid #cbd5e1;
-  border-radius: 50%;
-  background: #fff;
-  color: #334155;
-  transition: 0.2s;
-}
-.revision-date strong {
-  font-size: 21px;
-  line-height: 1.2;
-}
-.revision-date small {
-  font-size: 10px;
-}
-.revision-date.is-complete > span {
-  background: #e8f7ed;
-  border-color: #149353;
-  color: #116b34;
-}
-.revision-date.is-complete > span::after {
-  content: "✓";
-  position: absolute;
-  top: -3px;
-  right: 0;
-  border-radius: 50%;
-  background: #149353;
-  color: white;
-  width: 19px;
-  text-align: center;
-}
-.revision-date.is-overdue > span {
-  border-color: #e14747;
-  color: #b42323;
-}
-.revision-date input:focus-visible + span {
-  outline: 3px solid #149353;
-  outline-offset: 4px;
-}
 .doubt-image {
   display: block;
   width: auto;
@@ -2100,37 +2041,6 @@ body {
 }
 .auth-mobile-brand .brand {
   color: #111827;
-}
-
-.revision-lights {
-  display: inline-flex;
-  gap: 7px;
-  padding: 9px 12px;
-  border-radius: 24px;
-  background: #f1f5f3;
-  border: 1px solid #dde6e0;
-}
-.revision-light {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #d1d8d4;
-  opacity: 0.4;
-}
-.revision-light.RED.active {
-  background: #dc3c3c;
-  box-shadow: 0 0 0 3px #dc3c3c18;
-  opacity: 1;
-}
-.revision-light.YELLOW.active {
-  background: #eab308;
-  box-shadow: 0 0 0 3px #eab30820;
-  opacity: 1;
-}
-.revision-light.GREEN.active {
-  background: #149353;
-  box-shadow: 0 0 0 3px #14935320;
-  opacity: 1;
 }
 
 /* Energetic Spark Academy wordmark. */
@@ -2174,3 +2084,118 @@ body {
   .billing-totals .muted { display: block; min-height: 2.8em; }
   .billing-scroll-hint { display: block; }
 }
+
+/* Shared workspace palette for student, teacher and admin routes. */
+.app-shell {
+  --background: var(--site-page-background);
+  --foreground: var(--site-text);
+  --muted: var(--site-muted);
+  --line: var(--site-border);
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Inter, "Anek Bangla", Arial, sans-serif;
+  font-size: 1rem;
+}
+
+.app-shell .content {
+  background: transparent;
+}
+
+.app-shell .sidebar,
+.app-shell .topbar {
+  background: var(--site-nav-background);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.app-shell .sidebar {
+  background: var(--site-surface);
+}
+
+.app-shell .sidebar nav a { font-size: .875rem; }
+
+.app-shell .topbar {
+  backdrop-filter: blur(16px);
+}
+
+.app-shell :is(h1, h2, h3, h4, .topbar-section-name, .topbar-qa-title, .topbar .user-name strong,
+  .billing-totals strong, .label) {
+  color: var(--foreground);
+}
+
+.app-shell .page-head h1 { font-size: 1.875rem; }
+.app-shell .card h2 { font-size: 1.25rem; }
+.app-shell .card h3 { font-size: 1rem; }
+
+.app-shell :is(.page-head p, .eyebrow, .footnote, .topbar .user-name p, .sidebar-note,
+  .sidebar-note a, .text-slate-600, .text-slate-700) {
+  color: var(--muted);
+}
+
+.app-shell :is(.card, .empty, .sidebar-note, .billing-totals > div) {
+  background: var(--site-surface);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.app-shell .card { border-radius: 12px; }
+
+.app-shell :is(.input, .btn.secondary, .skeleton, .bg-slate-50),
+.app-shell table th {
+  background: var(--site-surface-raised);
+  color: var(--foreground);
+  border-color: var(--site-control-border);
+}
+
+.app-shell .btn.secondary:hover { background: var(--site-border); }
+
+.app-shell :is(table td, table th) { border-bottom-color: var(--line); }
+.app-shell .input::placeholder { color: var(--muted); }
+.app-shell :is(a, button, input, select, textarea):focus-visible { outline-color: var(--site-accent); }
+
+.app-shell .recharts-cartesian-axis-tick text { fill: var(--muted); }
+.app-shell .recharts-cartesian-grid line { stroke: var(--line); }
+.app-shell .recharts-default-tooltip {
+  background: var(--site-surface-raised) !important;
+  border-color: var(--line) !important;
+  color: var(--foreground);
+}
+
+@media (max-width: 640px) {
+  .app-shell .page-head h1 { font-size: 1.25rem; }
+}
+
+.revision-card-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.revision-card-heading h3 { margin: 0; font-size: 1.125rem; font-weight: 650; overflow-wrap: anywhere; }
+.revision-card-heading p, .revision-learned { margin-top: 4px; color: var(--site-muted); font-size: .8125rem; }
+.revision-count { flex: none; font-size: .8125rem; color: var(--site-muted); font-variant-numeric: tabular-nums; }
+.revision-schedule { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--site-border); }
+.revision-schedule li + li { border-top: 1px solid var(--site-border); }
+.revision-date {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 6px;
+  cursor: pointer;
+  font-size: .875rem;
+}
+.revision-date:hover { background: var(--site-surface-raised); }
+.revision-date input { margin: 0; width: 16px; height: 16px; accent-color: #18804e; }
+.revision-date:focus-within { outline: 2px solid var(--site-accent); outline-offset: -2px; }
+.revision-date small { color: var(--site-muted); font-size: .75rem; }
+.revision-date.is-overdue small { color: #ffaaa3; }
+
+.app-shell .success { background: #19372b; color: #b5ebcb; border: 1px solid #365e49; }
+.revision-card-status { display: grid; justify-items: end; gap: 4px; flex: none; }
+.revision-stage { font-size: .8125rem; padding: 2px 8px; border-radius: 6px; }
+.revision-stage[data-stage="RED"] { background: #3e2126; color: #ffb0a9; }
+.revision-stage[data-stage="YELLOW"] { background: #3c2d16; color: #f8cf8b; }
+.revision-stage[data-stage="GREEN"] { background: #19372b; color: #a8e7c3; }
+.revision-date-fields { display: grid; gap: 10px; min-width: 0; }
+.revision-date-fields legend { margin-bottom: 6px; font-weight: 600; }
+.revision-date-fields > button { justify-self: start; }
+.revision-date-field { display: flex; align-items: end; gap: 8px; }
+.revision-date-field > label { flex: 1; min-width: 0; }

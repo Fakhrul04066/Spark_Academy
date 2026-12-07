@@ -217,6 +217,13 @@ describe("Database-backed permissions and workflows", () => {
     let topic = await read();
     expect(topic.status).toBe("RED");
     expect(topic.schedules).toHaveLength(5);
+    expect(topic.schedules.map((schedule) => schedule.dueDate).sort()).toEqual(
+      [1, 3, 7, 21, 30].map((offset) => {
+        const date = new Date(dhakaDate() + "T00:00:00Z");
+        date.setUTCDate(date.getUTCDate() + offset);
+        return date.toISOString().slice(0, 10);
+      }),
+    );
     await expect(
       mutate(f.otherStudent, "revision-schedules", "PATCH", {
         id: topic.schedules[0].id,
@@ -246,6 +253,32 @@ describe("Database-backed permissions and workflows", () => {
     topic = await read();
     expect(topic.status).toBe("RED");
     expect(topic.schedules).toHaveLength(5);
+  });
+  it("saves custom revision dates and preserves completed history when editing", async () => {
+    const f = fixtures;
+    const result = await mutate(f.student, "revision", "POST", {
+      chapterId: f.chapter, name: "Custom revision test", learningDate: "2025-01-01",
+      status: "RED", dueDates: ["2025-01-02", "2025-01-05"],
+    });
+    const first = await db.revisionSchedule.findFirstOrThrow({
+      where: { topicId: result.id, dueDate: "2025-01-02" },
+    });
+    await mutate(f.student, "revision-schedules", "PATCH", { id: first.id });
+    const edit = { id: result.id, dueDates: ["2025-01-10", "2025-01-15"] };
+    await expect(mutate(f.otherStudent, "revision", "PATCH", edit)).rejects.toThrow();
+    await expect(mutate(f.student, "revision", "PATCH", {
+      id: result.id, dueDates: ["2024-12-31"],
+    })).rejects.toThrow();
+    await mutate(f.student, "revision", "PATCH", edit);
+    await mutate(f.student, "revision", "PATCH", edit);
+    const topic = await db.revisionTopic.findUniqueOrThrow({
+      where: { id: result.id }, include: { schedules: { orderBy: { dueDate: "asc" } } },
+    });
+    expect(topic.status).toBe("YELLOW");
+    expect(topic.version).toBe(2);
+    expect(topic.schedules.filter((row) => !row.cancelled).map((row) => row.dueDate))
+      .toEqual(["2025-01-02", "2025-01-10", "2025-01-15"]);
+    expect(topic.schedules[0].completedAt).not.toBeNull();
   });
   it("allows only owned unattached images and keeps student identity private", async () => {
     const f = fixtures;

@@ -15,10 +15,12 @@ export function RevisionDate({
   const [checked, setChecked] = useState(completed),
     [busy, setBusy] = useState(false);
   useEffect(() => setChecked(completed), [completed]);
-  const day = new Date(date + "T00:00:00");
+  const today = dhakaDate();
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" })
+    .format(new Date(date + "T00:00:00+06:00"));
   return (
     <label
-      className={`revision-date ${checked ? "is-complete" : date < dhakaDate() ? "is-overdue" : ""}`}
+      className={`revision-date${!checked && date < today ? " is-overdue" : ""}`}
     >
       <input
         type="checkbox"
@@ -33,21 +35,10 @@ export function RevisionDate({
           setBusy(false);
         }}
       />
-      <span>
-        <strong>{day.getDate()}</strong>
-        <small>{day.toLocaleDateString("en", { month: "short" })}</small>
-      </span>
-      <small>
-        {busy
-          ? "Saving…"
-          : checked
-            ? "Completed"
-            : date < dhakaDate()
-              ? "Overdue"
-              : date === dhakaDate()
-                ? "Today"
-                : "Scheduled"}
-      </small>
+      <time dateTime={date}>{day}</time>
+      {(busy || !checked) && (
+        <small>{busy ? "Saving…" : date < today ? "Overdue" : date === today ? "Today" : "Scheduled"}</small>
+      )}
     </label>
   );
 }

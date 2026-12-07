@@ -6,11 +6,9 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   MapPin,
-  Minus,
 } from "lucide-react";
 import { PerformanceChart } from "./charts";
 import { dhakaDate } from "@/lib/domain";
@@ -191,7 +189,6 @@ export function StudyDashboard({
       <div className={role === "TEACHER" ? undefined : "desk-main-grid"}>
         <DailyRoutine catalog={catalog} base={base} student={student} />
         {role !== "TEACHER" && <AttendanceOverview
-          initial={catalog.attendance || []}
           summary={summary}
           percentage={data.attendance}
           student={student}
@@ -480,6 +477,23 @@ function DailyRoutine({
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
+  const days = weekDays(selected);
+  const weekStart = days[0];
+  const [attendanceWeek, setAttendanceWeek] = useState<{ start: string; rows: Row[] }>();
+
+  useEffect(() => {
+    if (!student) return;
+    const controller = new AbortController();
+    readPage(`routines?attendanceWeek=${weekStart}`, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setAttendanceWeek({ start: weekStart, rows });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAttendanceWeek(undefined);
+      });
+    return () => controller.abort();
+  }, [student, weekStart]);
+
   const select = (day: string) => {
     if (day) {
       setSelected(day);
@@ -558,25 +572,33 @@ function DailyRoutine({
         </div>
       </div>
       <div className="desk-week" aria-label="Choose a routine day">
-        {weekDays(selected).map((day) => (
+        {days.map((day) => {
+          const status = student && attendanceWeek?.start === weekStart
+            ? attendanceWeek.rows.find((row) => row.date === day)?.status
+            : null;
+          const attendanceLabel = status === "mixed" ? "Present and absent" : status;
+          return (
           <button
             type="button"
             key={day}
             className={day === selected ? "is-selected" : ""}
+            data-attendance={status || undefined}
             aria-pressed={day === selected}
             aria-label={dayLabel(day, {
               weekday: "long",
               day: "numeric",
               month: "long",
               year: "numeric",
-            })}
+            }) + (attendanceLabel ? `, ${attendanceLabel}` : "")}
+            title={attendanceLabel || undefined}
             onClick={() => select(day)}
           >
             <span>{dayLabel(day, { weekday: "short" })}</span>
             <strong>{dayLabel(day, { day: "numeric" })}</strong>
             <i className={day === today ? "is-today" : ""} aria-hidden="true" />
           </button>
-        ))}
+          );
+        })}
       </div>
       <div className="desk-agenda-caption">
         <h3>
@@ -672,23 +694,16 @@ function DailyRoutine({
 }
 
 function AttendanceOverview({
-  initial,
   summary,
   percentage,
   student,
   base,
 }: {
-  initial: Row[];
   summary: Row;
   percentage: number;
   student: boolean;
   base: string;
 }) {
-  const [records, setRecords] = useState(initial),
-    [page, setPage] = useState(1),
-    [hasMore, setHasMore] = useState(initial.length === 20),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState("");
   return (
     <section
       className="desk-panel desk-attendance"
@@ -708,10 +723,17 @@ function AttendanceOverview({
           : "Recorded attendance across your batches"}
       </p>
       <div className="desk-attendance-value">
-        <strong>
-          {summary.total ? number(percentage) : "—"}
-          <small>{summary.total ? "%" : ""}</small>
-        </strong>
+        <div
+          className="desk-attendance-chart"
+          style={summary.total ? {
+            backgroundImage: `conic-gradient(var(--attendance-present) 0% ${summary.present / summary.total * 100}%, var(--attendance-absent) 0%)`,
+          } : undefined}
+        >
+          <strong>
+            {summary.total ? number(percentage) : "—"}
+            <small>{summary.total ? "%" : ""}</small>
+          </strong>
+        </div>
         <span>
           {summary.total
             ? student
@@ -719,9 +741,6 @@ function AttendanceOverview({
               : `${summary.present} of ${summary.total} student entries marked present`
             : "No records yet"}
         </span>
-      </div>
-      <div className="desk-attendance-bar" aria-hidden="true">
-        <span style={{ width: `${summary.total ? percentage : 0}%` }} />
       </div>
       <div className="desk-attendance-counts">
         <div>
@@ -733,99 +752,6 @@ function AttendanceOverview({
           Absent<strong>{summary.absent}</strong>
         </div>
       </div>
-      <details className="desk-attendance-history">
-        <summary>
-          Recent class records
-          <ChevronRight size={16} strokeWidth={1.5} />
-        </summary>
-        {records.length ? (
-          <ul>
-            {records.map((session) => {
-              const present = session.records.filter(
-                  (r: Row) => r.present,
-                ).length,
-                marked = session.records.length;
-              return (
-                <li key={session.id}>
-                  <div>
-                    <strong>
-                      {dayLabel(session.date, {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </strong>
-                    <span>{session.batch.name}</span>
-                  </div>
-                  <span
-                    className={
-                      student && marked
-                        ? present
-                          ? "desk-mark-present"
-                          : "desk-mark-absent"
-                        : "desk-mark-neutral"
-                    }
-                  >
-                    {student ? (
-                      marked ? (
-                        present ? (
-                          <>
-                            <Check size={14} />
-                            Present
-                          </>
-                        ) : (
-                          <>
-                            <Minus size={14} />
-                            Absent
-                          </>
-                        )
-                      ) : (
-                        "Not marked"
-                      )
-                    ) : (
-                      `${present}/${marked} present`
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="desk-quiet-empty">No attendance records to show</p>
-        )}
-        {error && (
-          <p className="desk-inline-error" role="alert">
-            {error}
-          </p>
-        )}
-        {hasMore && (
-          <button
-            type="button"
-            className="desk-load-more"
-            disabled={loading}
-            onClick={async () => {
-              setLoading(true);
-              setError("");
-              try {
-                const rows = await readPage(`attendance?page=${page + 1}`);
-                setRecords((previous) => [...previous, ...rows]);
-                setPage(page + 1);
-                setHasMore(rows.length === 20);
-              } catch (error) {
-                setError((error as Error).message);
-              } finally {
-                setLoading(false);
-              }
-            }}
-          >
-            {loading ? "Loading…" : "Load older records"}
-          </button>
-        )}
-      </details>
-      <p className="desk-attendance-note">
-        {student
-          ? "Attendance is updated by your teacher after class."
-          : "Open class attendance to add or correct a record."}
-      </p>
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { StudyDashboard } from "./study-dashboard";
 import { StudentBilling } from "./billing";
 import { ClassRecordDetails, TeacherClasses, type ClassRecord } from "./teacher-classes";
 import { BLOOD_GROUPS } from "@/lib/profile";
+import { learningResourceTypes } from "@/lib/learning-resources";
 
 import Link from "next/link";
 
@@ -29,6 +30,7 @@ import {
 import { navigation } from "@/lib/navigation";
 
 import { dhakaDate } from "@/lib/domain";
+import { defaultRevisionDates, defaultRevisionOffsets } from "@/lib/dashboard";
 
 import { VoiceRecorder, PrivateAudio } from "./voice-recorder";
 
@@ -118,7 +120,7 @@ const forms: Record<string, Field[]> = {
     {
       key: "type",
       label: "Resource type",
-      options: ["PDF", "Slides", "Drive", "Website", "Notes"],
+      options: [...learningResourceTypes],
     },
     { key: "batchId", label: "Batch", source: "batches" },
     { key: "chapterId", label: "Chapter", source: "chapters" },
@@ -254,14 +256,12 @@ export function Workspace({
       if (module === "dashboard") {
         const [
           progress,
-          attendance,
           exams,
           results,
           revisions,
           questions,
         ] = await Promise.all([
           role === "TEACHER" ? [] : api("progress"),
-          role === "TEACHER" ? [] : api("attendance"),
           api("exams?open=true"),
           role === "TEACHER" ? [] : api("results"),
           role === "TEACHER" ? [] : api("revision-schedules"),
@@ -271,7 +271,6 @@ export function Workspace({
           setCatalog({
             ...c,
             progress,
-            attendance,
             exams,
             results,
             revisions,
@@ -322,7 +321,8 @@ export function Workspace({
     }
   }
 
-  const title =
+  const sparkHub = role !== "ADMIN" && (module === "lessons" || module === "resources");
+  const title = sparkHub ? "Spark Hub" :
     navigation[role].find(([key]) => key === module)?.[1] || "Examination";
 
   const canCreate =
@@ -341,7 +341,9 @@ export function Workspace({
           <span className="eyebrow">SPARK ACADEMY / {role.toLowerCase()}</span>
           <h1 className="mt-2">{title}</h1>
           {!teacherClasses && module !== "class-records" && <p>
-            {module === "dashboard"
+            {sparkHub
+              ? "YouTube classes, simulations, class notes and lecture sheets from your teachers."
+              : module === "dashboard"
               ? `Welcome back, ${name.split(" ")[0]}. Let’s make today count.`
               : module === "questions"
                 ? "A safe space for thoughtful questions and recorded answers."
@@ -360,7 +362,9 @@ export function Workspace({
           >
             <Plus size={16} />
             Add{" "}
-            {module === "revision"
+            {sparkHub
+              ? module === "lessons" ? "YouTube class" : "study material"
+              : module === "revision"
               ? "topic"
               : module === "questions"
                 ? "question"
@@ -372,6 +376,17 @@ export function Workspace({
           </button>
         )}
       </div>}
+
+      {sparkHub && (
+        <nav className="flex flex-wrap gap-2 mb-5" aria-label="Spark Hub sections">
+          <Link className={`btn ${module === "lessons" ? "" : "secondary"}`} href={`${base}/lessons`} aria-current={module === "lessons" ? "page" : undefined}>
+            YouTube classes
+          </Link>
+          <Link className={`btn ${module === "resources" ? "" : "secondary"}`} href={`${base}/resources`} aria-current={module === "resources" ? "page" : undefined}>
+            Simulations &amp; study materials
+          </Link>
+        </nav>
+      )}
 
       {error && (
         <div role="alert" className="error mb-5">
@@ -980,56 +995,11 @@ export function Workspace({
                                 )}
                               </>
                             ) : module === "revision" ? (
-                              <>
-                                <div className="row">
-                                  <div
-                                    className="revision-lights"
-                                    aria-label={`Revision progress: ${r.status.toLowerCase()}`}
-                                  >
-                                    {["RED", "YELLOW", "GREEN"].map((color) => (
-                                      <span
-                                        key={color}
-                                        className={`revision-light ${color} ${r.status === color ? "active" : ""}`}
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className={`status ${r.status}`}>
-                                    {r.status}
-                                  </span>
-                                  <span className="footnote">
-                                    Automatic · based on completed revisions
-                                  </span>
-                                </div>
-                                <h3 className="mt-4">{r.name}</h3>
-                                <p className="text-xs mt-2">
-                                  {r.chapter.subject.name} / {r.chapter.name} ·
-                                  Learned {r.learningDate}
-                                </p>
-                                <div className="timeline">
-                                  {r.schedules
-                                    .filter((s: Row) => !s.cancelled)
-                                    .map((s: Row) => (
-                                      <RevisionDate
-                                        key={s.id}
-                                        date={s.dueDate}
-                                        topic={r.name}
-                                        completed={!!s.completedAt}
-                                        onSave={(completed) =>
-                                          act("revision-schedules", "PATCH", {
-                                            id: s.id,
-                                            completed,
-                                          })
-                                        }
-                                      />
-                                    ))}
-                                </div>
-                                {r.status === "GREEN" && (
-                                  <p className="footnote">
-                                    All revisions complete. Your history is
-                                    preserved.
-                                  </p>
-                                )}
-                              </>
+                              <RevisionCard
+                                record={r}
+                                save={(id, completed) => act("revision-schedules", "PATCH", { id, completed })}
+                                saveDates={(dueDates) => act("revision", "PATCH", { id: r.id, dueDates })}
+                              />
                             ) : module === "notifications" ? (
                               <div className="row">
                                 <div>
@@ -1311,6 +1281,106 @@ function GenericTable({ data }: { data: Row[] }) {
   );
 }
 
+function RevisionCard({
+  record,
+  save,
+  saveDates,
+}: {
+  record: Row;
+  save: (id: string, completed: boolean) => Promise<boolean>;
+  saveDates: (dates: string[]) => Promise<boolean>;
+}) {
+  const [editingDates, setEditingDates] = useState(false);
+  const [savingDates, setSavingDates] = useState(false);
+  const schedule: Row[] = record.schedules.filter((item: Row) => !item.cancelled);
+  const completed = schedule.filter((item) => item.completedAt).length;
+  const learned = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })
+    .format(new Date(record.learningDate + "T00:00:00+06:00"));
+
+  return (
+    <div className="revision-card">
+      <header className="revision-card-heading">
+        <div>
+          <h3>{record.name}</h3>
+          <p>{record.chapter.subject.name} / {record.chapter.name}</p>
+        </div>
+        <div className="revision-card-status">
+          <span className="revision-stage" data-stage={record.status}>
+            {record.status === "GREEN" ? "Green" : record.status === "YELLOW" ? "Yellow" : "Red"}
+          </span>
+          {schedule.length > 0 && <span className="revision-count">{completed}/{schedule.length} done</span>}
+        </div>
+      </header>
+      <p className="revision-learned">Learned {learned}</p>
+      {schedule.length ? (
+        <ul className="revision-schedule" aria-label={`Revision dates for ${record.name}`}>
+          {schedule.map((item) => (
+            <li key={item.id}>
+              <RevisionDate date={item.dueDate} topic={record.name} completed={!!item.completedAt}
+                onSave={(checked) => save(item.id, checked)} />
+            </li>
+          ))}
+        </ul>
+      ) : <p className="revision-learned">No revisions scheduled</p>}
+      {editingDates ? (
+        <form className="form mt-3" onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const dates = form.get("revisionPlan") === "custom"
+            ? form.getAll("dueDates").map(String) : defaultRevisionDates(record.learningDate);
+          setSavingDates(true);
+          try {
+            if (await saveDates(dates)) setEditingDates(false);
+          } finally {
+            setSavingDates(false);
+          }
+        }}>
+          <RevisionDatesFields initial={schedule.filter((item) => !item.completedAt).map((item) => item.dueDate)} min={record.learningDate} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn small" disabled={savingDates}>Save dates</button>
+            <button type="button" className="btn secondary small" onClick={() => setEditingDates(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="btn secondary small mt-3" onClick={() => setEditingDates(true)}>Edit dates</button>
+      )}
+    </div>
+  );
+}
+
+function RevisionDatesFields({ initial, min }: { initial?: string[]; min?: string }) {
+  const [custom, setCustom] = useState(initial !== undefined);
+  const [dates, setDates] = useState(initial?.length ? initial : [""]);
+  return (
+    <fieldset className="revision-date-fields">
+      <legend>Revision dates</legend>
+      <label className="label">
+        Schedule
+        <select name="revisionPlan" aria-label="Schedule" className="input" value={custom ? "custom" : "default"} onChange={(event) => setCustom(event.target.value === "custom")}>
+          <option value="default">Default · {defaultRevisionOffsets.join(", ")} days after learning</option>
+          <option value="custom">Choose dates manually</option>
+        </select>
+      </label>
+      {custom && (
+        <>
+          {dates.map((date, index) => (
+            <div className="revision-date-field" key={index}>
+              <label className="label">
+                Revision date {index + 1}
+                <input className="input" type="date" name="dueDates" min={min} required value={date}
+                  onChange={(event) => setDates((values) => values.map((value, i) => i === index ? event.target.value : value))} />
+              </label>
+              {dates.length > 1 && <button type="button" className="btn secondary small" aria-label={`Remove revision date ${index + 1}`}
+                onClick={() => setDates((values) => values.filter((_, i) => i !== index))}>Remove</button>}
+            </div>
+          ))}
+          <button type="button" className="btn secondary small" disabled={dates.length >= 20} onClick={() => setDates((values) => [...values, ""])}>Add date</button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function RecordForm({
   module,
   fields,
@@ -1372,6 +1442,8 @@ function RecordForm({
           body[f.key] = v;
         }
         if (value) body.id = value.id;
+        if (module === "revision" && fd.get("revisionPlan") === "custom")
+          body.dueDates = fd.getAll("dueDates").map(String);
         if (audioId) body.audioId = audioId;
         if (imageId) body.imageId = imageId;
         try {
@@ -1457,6 +1529,7 @@ function RecordForm({
           </label>
         ))}
       </div>
+      {module === "revision" && <RevisionDatesFields />}
       {module === "questions" && (
         <>
           <VoiceRecorder onUploaded={setAudioId} />

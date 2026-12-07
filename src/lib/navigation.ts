@@ -2,7 +2,7 @@ export const navigation = {
   STUDENT: [
     ["dashboard", "Dashboard"],
     ["batches", "My courses"],
-    ["lessons", "YouTube classes"],
+    ["lessons", "Spark Hub"],
     ["exams", "Chapter exams"],
     ["results", "Results & ranking"],
     ["progress", "My progress"],
@@ -21,7 +21,7 @@ export const navigation = {
     ["batches", "My classes"],
     ["attendance", "Class attendance"],
     ["teacher-payments", "Payments"],
-    ["lessons", "YouTube lessons"],
+    ["lessons", "Spark Hub"],
     ["exams", "Exam management"],
     ["results", "Student performance"],
     ["questions", "Anonymous Q&A"],

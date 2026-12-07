@@ -61,6 +61,8 @@ export function Shell({
   const qaBoard = section === "questions" && role !== "ADMIN";
   const sectionName = section === "questions"
     ? "Q&A"
+    : section === "resources" && role !== "ADMIN"
+      ? "Spark Hub"
     : navigation[role].find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
   return (
     <div className="app-shell" lang="en">
@@ -79,7 +81,8 @@ export function Shell({
           {navigation[role].filter(([key]) =>
             key === "attendance"
               ? role === "TEACHER"
-              : !["settings", "notifications", "progress", "routines"].includes(key),
+              : !(key === "resources" && role !== "ADMIN") &&
+                !["settings", "notifications", "progress", "routines"].includes(key),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;
             const href = key === "dashboard" ? base : `${base}/${key}`;
@@ -88,7 +91,7 @@ export function Shell({
                 key={key}
                 href={href}
                 onClick={() => setOpen(false)}
-                className={pathname === href ? "active" : ""}
+                className={pathname === href || (role !== "ADMIN" && key === "lessons" && section === "resources") ? "active" : ""}
               >
                 <Icon size={17} />
                 {label}

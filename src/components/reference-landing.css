@@ -3801,3 +3801,119 @@ html:has(.spark-landing) { scroll-behavior:auto!important; }
 .spark-landing .program-dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
 @media(max-width:480px){.spark-landing .program-dialog{padding:26px 20px}.spark-landing .program-contact dl>div{grid-template-columns:44px minmax(0,1fr);gap:8px}}
 @media(prefers-reduced-motion:reduce){.spark-landing .spark-brand-sparkles svg{animation:none!important;opacity:.4}}
+
+.spark-landing,
+.spark-landing #home.storm-hero,
+.spark-landing .section,
+.spark-landing .section.gray,
+.spark-landing .storm-about,
+.spark-landing .app-section,
+.spark-landing #faq {
+  background: var(--site-page-background) !important;
+}
+
+.spark-landing footer {
+  background: var(--public-canvas) !important;
+}
+
+.spark-landing .spark-discover-copy h1 {
+  color: #fff !important;
+  font-size: 1.875rem !important;
+}
+
+.spark-landing .spark-discover-copy h1 span {
+  background-image: none;
+  -webkit-text-fill-color: currentColor;
+  color: #8bd5e0;
+}
+
+.spark-landing .section-head h2,
+.spark-landing .section-head h2 span,
+.spark-landing #faq .section-head h2,
+.spark-landing #faq .section-head h2 span,
+.spark-landing .storm-about h2,
+.spark-landing .app-grid h2,
+.spark-landing .app-grid h2 span {
+  color: #f7f9ff !important;
+  font-size: 1.25rem;
+  letter-spacing: normal;
+}
+
+.spark-landing .spark-discover-label,
+.spark-landing .spark-discover-copy p,
+.spark-landing .section-head .kicker,
+.spark-landing .section-head p,
+.spark-landing #courses .course-tools #count,
+.spark-landing #noCourses,
+.spark-landing .storm-about .kicker,
+.spark-landing .storm-about p,
+.spark-landing .app-grid > div:first-child > :is(.kicker, p),
+.spark-landing .app-list,
+.spark-landing .coming-soon-wrap small {
+  color: #aab6d8 !important;
+}
+
+.spark-landing .storm-about a,
+.spark-landing .storm-about h2 span {
+  color: #8bd5e0 !important;
+}
+
+.spark-landing .spark-discover-copy p,
+.spark-landing .section-head p {
+  font-size: .875rem;
+}
+
+.spark-landing :is(.spark-grade, .course, .feature, .step, .statband, .phone, .program-dialog),
+.spark-landing #faq :is(.faq-item, .faq-q, .faq-a) {
+  background: var(--site-surface) !important;
+  border-color: var(--site-border) !important;
+  color: var(--site-text) !important;
+  box-shadow: none !important;
+}
+
+.spark-landing :is(.spark-grade, .course-info, .feature, .step, .phone-content) :is(h3, h4),
+.spark-landing :is(.phone-content, .phone-tiles div, .stat-grid strong, .program-contact dd, .program-contact h3),
+.spark-landing .program-dialog h2 {
+  color: var(--site-text) !important;
+}
+
+.spark-landing .program-dialog h2 {
+  -webkit-text-fill-color: currentColor !important;
+}
+
+.spark-landing :is(.spark-grade > span:last-child, .course-info p, .feature p, .step p, .stat-grid p,
+  .phone-tiles small, .phone-content > small, .program-contact dt, .program-dialog p) {
+  color: var(--site-muted) !important;
+}
+
+.spark-landing :is(.textlink, .course-bottom a, .course-bottom small, .step .num, .program-dialog .kicker, .program-contact a),
+.spark-landing #faq .faq-q span {
+  color: var(--site-accent) !important;
+}
+
+.spark-landing :is(.pill, .tags span, .spark-coming-soon, .phone-progress, .program-dialog .modal-close, .cta .btn),
+.spark-landing #faq :is(.faq-q:hover, .faq-item.open .faq-q) {
+  background: var(--site-surface-raised) !important;
+  border-color: var(--site-border) !important;
+  color: var(--site-text) !important;
+}
+
+.spark-landing .pill.active {
+  background: #173b53 !important;
+  border-color: var(--site-accent) !important;
+}
+
+.spark-landing :is(.program-contact, .phone-tiles div) {
+  border-color: var(--site-border);
+}
+
+.spark-landing :is(a, button, input):focus-visible,
+.spark-landing #faq .faq-q:focus-visible {
+  outline-color: var(--site-accent);
+}
+
+@media (max-width: 700px) {
+  .spark-landing .spark-discover-copy h1 {
+    font-size: 1.25rem !important;
+  }
+}

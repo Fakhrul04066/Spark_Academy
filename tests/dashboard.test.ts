@@ -85,4 +85,38 @@ describe("Dashboard dates and actual academic data", () => {
     expect(await getData(users[0], "dashboard", new URLSearchParams())).toMatchObject({ lessons: 3, completedLessons: 2, progress: 66.67, attendance: 50, attendanceSummary: { total: 2, present: 1, absent: 1 }, resultCount: 0 });
     expect(await getData(users[1], "dashboard", new URLSearchParams())).toMatchObject({ completedLessons: 3, attendance: 100, attendanceSummary: { total: 2, present: 2, absent: 0 } });
   });
+  it("marks only scheduled days with the student's own attendance for a matching batch", async () => {
+    await db.attendanceSession.createMany({ data: [
+      { batchId: batches[0], date: "2026-12-01" },
+      { batchId: batches[0], date: "2026-12-02" },
+      { batchId: batches[0], date: "2026-12-03" },
+      { batchId: batches[1], date: "2026-12-01" },
+    ] });
+    const sessions = await db.attendanceSession.findMany({
+      where: { batchId: { in: batches }, date: { gte: "2026-12-01" } },
+    });
+    await db.attendanceRecord.createMany({ data: sessions.map((session) => ({
+      sessionId: session.id,
+      userId: session.batchId === batches[0] && session.date !== "2026-12-02" ? users[0].id : users[1].id,
+      present: session.batchId === batches[0] && session.date !== "2026-12-02",
+    })) });
+    const week = new URLSearchParams({ attendanceWeek: "2026-12-02" });
+    const own = await getData(users[0], "routines", week);
+    expect(own).toEqual(weekDays("2026-12-02").map((date) => ({
+      date,
+      status: date === "2026-12-01" ? "present" : null,
+    })));
+    expect(await getData(users[1], "routines", week)).toEqual(expect.arrayContaining([
+      { date: "2026-12-01", status: "absent" },
+      { date: "2026-12-02", status: "absent" },
+    ]));
+    await db.attendanceSession.update({
+      where: { batchId_date: { batchId: batches[0], date: "2026-12-01" } },
+      data: { records: { create: { userId: users[1].id, present: true } } },
+    });
+    expect(await getData(users[1], "routines", week)).toEqual(expect.arrayContaining([
+      { date: "2026-12-01", status: "mixed" },
+    ]));
+    await expect(getData(users[2], "routines", week)).rejects.toThrow();
+  });
 });

@@ -19,10 +19,11 @@ export function mountReferenceLanding(root) {
       .catch(()=>{});
   }
   function filterCourses(){
-    const query=(search?.value||'').trim().toLowerCase();let visible=0;
+    const normalize=value=>value.toLowerCase().replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim();
+    const query=normalize(search?.value||'');let visible=0;
     all('.course-grid .course').forEach(card=>{
       const grades=(card.dataset.grade||'').split(' ');
-      const show=(!grade||grades.includes(grade))&&(!!grade||category==='all'||card.dataset.category===category)&&(!query||(card.dataset.search||'').includes(query));
+      const show=(!grade||grades.includes(grade))&&(!!grade||category==='all'||card.dataset.category===category)&&(!query||normalize(card.dataset.search||'').includes(query));
       card.hidden=!show;if(show)visible++;
     });
     one('#count').textContent=visible+' courses available';
@@ -35,7 +36,7 @@ export function mountReferenceLanding(root) {
   on(root,'click',event=>{
     const button=event.target.closest('button,a');if(!button)return;
     if(button.matches('[data-filter]')){category=button.dataset.filter;grade='';filterCourses();}
-    if(button.matches('[data-go-grade]')){grade=button.dataset.goGrade;category=grade==='hsc'?'hsc':'ssc';search.value='';filterCourses();scrollToCourses();}
+    if(button.matches('[data-go-grade]')){grade=button.dataset.goGrade;category=Number(grade)>=11?'hsc':'ssc';search.value='';filterCourses();scrollToCourses();}
     if(button.matches('[data-feature]')){all('[data-feature]').forEach(b=>{const active=b===button;b.classList.toggle('is-active',active);b.setAttribute('aria-pressed',String(active));});}
     if(button.matches('.faq-q')){
       const item=button.closest('.faq-item'),open=!item.classList.contains('open');

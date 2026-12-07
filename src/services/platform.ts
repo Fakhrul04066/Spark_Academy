@@ -8,6 +8,8 @@ import { hash } from "bcryptjs";
 import { db } from "@/lib/db";
 import { academicAccess, batchIds, type Actor } from "@/lib/auth";
 import { check, audit, HttpError } from "@/lib/security";
+import { defaultRevisionDates, moveDay, weekDays } from "@/lib/dashboard";
+import { learningResourceTypes } from "@/lib/learning-resources";
 import {
   anonymousQuestion,
   dhakaDate,
@@ -29,6 +31,8 @@ const day = z
     return !Number.isNaN(+d) && d.toISOString().slice(0, 10) === s;
   }, "Invalid date");
 const date = z.iso.datetime({ offset: true });
+const revisionDueDates = z.array(day).min(1).max(20)
+  .refine((dates) => new Set(dates).size === dates.length, "Revision dates must be unique");
 const videoLink = z
   .string()
   .refine((v) => {
@@ -70,7 +74,7 @@ const fields = {
   resources: z
     .object({
       title: str,
-      type: z.enum(["PDF", "Slides", "Drive", "Website", "Notes"]),
+      type: z.enum(learningResourceTypes),
       url: resourceLink,
       chapterId: id,
       batchId: id,
@@ -122,6 +126,7 @@ const fields = {
       name: str,
       learningDate: day,
       status: z.enum(["RED", "YELLOW", "GREEN"]),
+      dueDates: revisionDueDates.optional(),
     })
     .strict(),
 };
@@ -362,10 +367,42 @@ export async function getData(
       return db.learningResource.findMany({
         where: { ...academic, title: { contains: q, mode: "insensitive" } },
         include: { chapter: { include: { subject: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip,
         take,
       });
     case "routines": {
+      const weekOf = params.get("attendanceWeek");
+      if (weekOf !== null) {
+        check(u.role === "STUDENT");
+        const days = weekDays(day.parse(weekOf));
+        const startOfDay = (value: string) => new Date(value + "T00:00:00+06:00");
+        const [routines, records] = await Promise.all([
+          db.classRoutine.findMany({
+            where: {
+              batchId: { in: ids },
+              startsAt: { lt: startOfDay(moveDay(days[6], 1)) },
+              endsAt: { gt: startOfDay(days[0]) },
+            },
+            select: { batchId: true, startsAt: true, endsAt: true },
+          }),
+          db.attendanceRecord.findMany({
+            where: { userId: u.id, session: { batchId: { in: ids }, date: { in: days } } },
+            select: { present: true, session: { select: { date: true, batchId: true } } },
+          }),
+        ]);
+        return days.map((date) => {
+          const start = startOfDay(date);
+          const end = startOfDay(moveDay(date, 1));
+          const batches = new Set(routines
+            .filter((routine) => routine.startsAt < end && routine.endsAt > start)
+            .map((routine) => routine.batchId));
+          const marks = records.filter(({ session }) => session.date === date && batches.has(session.batchId));
+          const present = marks.some((record) => record.present);
+          const absent = marks.some((record) => !record.present);
+          return { date, status: absent ? (present ? "mixed" : "absent") : present ? "present" : null };
+        });
+      }
       const selectedDay = params.get("date") ? day.parse(params.get("date")) : null;
       const startsAt = selectedDay ? new Date(selectedDay + "T00:00:00+06:00") : null;
       return db.classRoutine.findMany({
@@ -989,6 +1026,10 @@ export async function mutate(
     check(schedule.topic.userId === u.id && !schedule.cancelled);
     await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "RevisionTopic" WHERE id = ${schedule.topicId} FOR UPDATE`;
+      const current = await tx.revisionSchedule.findUniqueOrThrow({
+        where: { id: data.id }, include: { topic: true },
+      });
+      check(!current.cancelled, 409, "This revision date has changed");
       await tx.revisionSchedule.update({
         where: { id: data.id },
         data: { completedAt: data.completed ? new Date() : null },
@@ -999,17 +1040,17 @@ export async function mutate(
       await tx.revisionTopic.update({
         where: { id: schedule.topicId },
         data: {
-          status: revisionProgress(schedules, schedule.topic.status),
+          status: revisionProgress(schedules, current.topic.status),
         },
       });
       await tx.googleSheetSyncJob.upsert({
         where: {
           topicId_version: {
             topicId: schedule.topicId,
-            version: schedule.topic.version,
+            version: current.topic.version,
           },
         },
-        create: { topicId: schedule.topicId, version: schedule.topic.version },
+        create: { topicId: schedule.topicId, version: current.topic.version },
         update: { status: "PENDING", attempts: 0 },
       });
     });
@@ -1019,15 +1060,43 @@ export async function mutate(
     check(u.role === "STUDENT");
     if (method === "PATCH") {
       const data = z
-        .object({ id, status: z.enum(["RED", "YELLOW", "GREEN"]) })
-        .strict()
+        .union([
+          z.object({ id, dueDates: revisionDueDates }).strict(),
+          z.object({ id, status: z.enum(["RED", "YELLOW", "GREEN"]) }).strict(),
+        ])
         .parse(body);
       return db.$transaction(
         async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "RevisionTopic" WHERE id = ${data.id} FOR UPDATE`;
           const old = await tx.revisionTopic.findUniqueOrThrow({
             where: { id: data.id },
+            include: { schedules: { where: { cancelled: false } } },
           });
           check(old.userId === u.id);
+          if ("dueDates" in data) {
+            check(data.dueDates.every((date) => date >= old.learningDate), 400, "Revision dates cannot be before the learning date");
+            const requested = new Set(data.dueDates);
+            const kept = old.schedules.filter((row) => row.completedAt || requested.has(row.dueDate));
+            const removed = old.schedules.filter((row) => !row.completedAt && !requested.has(row.dueDate));
+            const existing = new Set(kept.map((row) => row.dueDate));
+            const added = data.dueDates.filter((date) => !existing.has(date));
+            if (!removed.length && !added.length) return { saved: true };
+            const version = old.version + 1;
+            await tx.revisionSchedule.updateMany({
+              where: { id: { in: removed.map((row) => row.id) } }, data: { cancelled: true },
+            });
+            await tx.revisionSchedule.createMany({
+              data: added.map((dueDate) => ({ dueDate, topicId: old.id, version })),
+            });
+            await tx.revisionTopic.update({
+              where: { id: old.id },
+              data: { version, status: revisionProgress([
+                ...kept, ...added.map(() => ({ cancelled: false, completedAt: null })),
+              ], old.status) },
+            });
+            await tx.googleSheetSyncJob.create({ data: { topicId: old.id, version } });
+            return { saved: true };
+          }
           if (old.status === data.status) return { saved: true };
           const version = old.version + 1;
           const date = dhakaDate();
@@ -1054,12 +1123,13 @@ export async function mutate(
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
     }
-    const data = fields.revision.parse(body);
+    const { dueDates, ...data } = fields.revision.parse(body);
     check(
       data.learningDate <= dhakaDate(),
       400,
       "Learning date cannot be in the future",
     );
+    check(!dueDates || dueDates.every((date) => date >= data.learningDate), 400, "Revision dates cannot be before the learning date");
     const chapter = await db.chapter.findUniqueOrThrow({
       where: { id: data.chapterId },
     });
@@ -1076,7 +1146,7 @@ export async function mutate(
         data: { ...data, userId: u.id },
       });
       await tx.revisionSchedule.createMany({
-        data: revisionDates(data.learningDate, data.status).map((dueDate) => ({
+        data: (dueDates ?? defaultRevisionDates(data.learningDate)).map((dueDate) => ({
           topicId: topic.id,
           version: 1,
           dueDate,

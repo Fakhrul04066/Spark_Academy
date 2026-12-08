@@ -39,3 +39,12 @@ STUDENTS=300 LOAD_MODE=exam SYNTHETIC_FIXTURES=/secure/staging-exam-300.local.js
 ```
 
 Record avg, median, p95, p99, request rate, failures and submission success from k6. Compare with Worker CPU and database pool metrics during the same time window. Run cold and warm separately and preserve timestamps and the deployment version. Run Lighthouse mobile and desktop against the staging landing page with Access authorized, then capture browser interaction and layout shift traces. Compare against the acceptance targets in the request, rather than interpreting k6 HTTP timings as browser LCP.
+
+## Local verification
+
+- Dependency installation, Prisma 6.19.3 generation, TypeScript, 58 automated tests, and all 17 migrations on an isolated PostgreSQL schema passed. The exam test covers concurrent start and duplicate final submission.
+- Next.js production build, OpenNext packaging and Wrangler 4.171.1 dry-run passed. Windows packaging needed a local-only directory-junction workaround for OpenNext symlinks. Use the Ubuntu CI workflow for a clean build.
+- Wrangler packaged 43 assets and reported 14,747.19 KiB uncompressed and 3,437.24 KiB gzip. This is below the documented 64 MiB uncompressed limit. Cloudflare deployment admission and startup CPU remain unverified.
+- The rebuilt local Worker returned public stats from PostgreSQL, authenticated a synthetic Admin and Guardian, and rendered the linked student's due fee with private, no-store caching. It returned 401 when the Guardian requested the Student profile API.
+- The local Guardian Playwright run timed out at the login form. The targeted HTTP checks passed, and the complete browser run still needs a green Ubuntu CI result.
+- Public DNS returned Cloudflare nameservers for sparkacademyedu.com. The Cloudflare account plan, GitHub connection and protected staging route require dashboard verification.

@@ -722,7 +722,28 @@ export async function getData(
         },
         select: { score: true, total: true },
       });
+      const adminOverview = u.role === "ADMIN"
+        ? await Promise.all([
+            db.user.count({ where: { role: "TEACHER" } }),
+            db.batch.findMany({
+              orderBy: { name: "asc" },
+              select: {
+                id: true,
+                name: true,
+                _count: { select: { enrollments: { where: { user: { role: "STUDENT" } } } } },
+              },
+            }),
+          ])
+        : null;
       return {
+        ...(adminOverview && {
+          teachers: adminOverview[0],
+          batchOverview: adminOverview[1].map(({ id, name, _count }) => ({
+            id,
+            name,
+            students: _count.enrollments,
+          })),
+        }),
         batches: ids.length,
         lessons: lessons.length,
         progress: percentage(

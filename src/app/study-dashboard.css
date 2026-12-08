@@ -114,7 +114,27 @@
   border-radius: 12px;
 }
 .desk-overview-admin {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.desk-batch-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.desk-batch-list a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--desk-line);
+  padding: 12px 0;
+}
+.desk-batch-list a:hover {
+  color: var(--desk-accent);
+}
+.desk-batch-list span {
+  flex-shrink: 0;
+  color: var(--desk-muted);
 }
 .batch-progress-filter {
   display: flex;
@@ -762,14 +782,14 @@
   .desk-secondary-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .desk-overview {
+  .desk-overview:not(.desk-overview-admin) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .desk-metric:nth-child(3),
-  .desk-metric:nth-child(4) {
+  .desk-overview:not(.desk-overview-admin) .desk-metric:nth-child(3),
+  .desk-overview:not(.desk-overview-admin) .desk-metric:nth-child(4) {
     border-top: 1px solid var(--desk-line);
   }
-  .desk-metric:nth-child(3)::before {
+  .desk-overview:not(.desk-overview-admin) .desk-metric:nth-child(3)::before {
     display: none;
   }
   .desk-attendance-value {
@@ -777,6 +797,15 @@
   }
 }
 @media (max-width: 640px) {
+  .desk-overview-admin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk-overview-admin .desk-metric + .desk-metric {
+    border-top: 1px solid var(--desk-line);
+  }
+  .desk-overview-admin .desk-metric + .desk-metric::before {
+    display: none;
+  }
   .content:has(.study-dashboard) {
     padding: 24px 16px;
   }

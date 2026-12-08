@@ -16,6 +16,7 @@ import { moveDay, weekDays } from "@/lib/dashboard";
 
 type Row = Record<string, any>;
 type Role = "STUDENT" | "TEACHER" | "ADMIN";
+type BatchOverviewRow = { id: string; name: string; students: number };
 
 function DashboardItem({ href, children }: { href?: string; children: React.ReactNode }) {
   return href ? <Link href={href}>{children}</Link> : <a>{children}</a>;
@@ -136,11 +137,24 @@ export function StudyDashboard({
       href: student ? "#revision-plan" : `${base}/exams`,
     },
   ];
+  const overviewMetrics = admin ? [
+    metrics[0],
+    {
+      label: "Total teachers",
+      value: number(data.teachers ?? 0),
+      note: "Registered teacher accounts",
+      href: `${base}/teachers`,
+    },
+    metrics[3],
+  ] : readOnly ? metrics.slice(0, -1) : metrics;
+  const batchOverview: BatchOverviewRow[] = data.batchOverview ?? [];
   return (
     <div className="study-dashboard">
       <header className="desk-heading">
         <div>
-          {!admin && <p className="desk-context">
+          {admin ? (
+            <p className="desk-context">Hi dear {name.trim().split(/\s+/)[0]} Admin</p>
+          ) : <p className="desk-context">
             {name}
             {catalog.batches?.length
               ? " · " + catalog.batches.map((b: Row) => b.name).join(", ")
@@ -186,7 +200,7 @@ export function StudyDashboard({
         </div>
       </header>
       {role !== "TEACHER" && <div className={admin ? "desk-overview desk-overview-admin" : "desk-overview"} aria-label="Academic overview">
-        {(admin ? [metrics[0], metrics[3]] : readOnly ? metrics.slice(0, -1) : metrics).map((metric) => (
+        {overviewMetrics.map((metric) => (
           <a href={metric.href} key={metric.label} className="desk-metric">
             <span>{metric.label}</span>
             <strong>{metric.value}</strong>
@@ -329,6 +343,21 @@ export function StudyDashboard({
           )}
         </section>}
       </div>}
+      {admin && <section className="desk-panel" aria-labelledby="batch-overview-title">
+        <PanelHeading title="Batch overview" id="batch-overview-title" />
+        {batchOverview.length ? (
+          <ul className="desk-batch-list">
+            {batchOverview.map((batch) => (
+              <li key={batch.id}>
+                <Link href={`${base}/batch-progress?batchId=${encodeURIComponent(batch.id)}`}>
+                  <strong>{batch.name}</strong>
+                  <span>{number(batch.students)} {batch.students === 1 ? "student" : "students"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="desk-quiet-empty">No batches yet.</p>}
+      </section>}
       <div className={readOnly || admin ? undefined : "desk-main-grid"}>
         {student && <section
           className="desk-panel"

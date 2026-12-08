@@ -42,7 +42,7 @@ function useBilling(studentId?: string) {
   return { data, error, loading, refresh };
 }
 
-function BillingSummary({ data }: { data: Billing }) {
+function BillingSummary({ data, showStudentNote = false }: { data: Billing; showStudentNote?: boolean }) {
   return (
     <div className="stack billing-summary">
       <section className="card stack" aria-labelledby="payment-overview-title">
@@ -66,7 +66,7 @@ function BillingSummary({ data }: { data: Billing }) {
           </div>
         )}
         {!!data.fees.length && <p className="footnote billing-scroll-hint">Swipe the table to see all fee details.</p>}
-        <p className="footnote">Fees and received payments are recorded by the academy. Contact the admin if a record needs correction.</p>
+        {showStudentNote && <p className="footnote">Fees and received payments are recorded by the academy. Contact the admin if a record needs correction.</p>}
       </section>
       <section className="card stack" aria-labelledby="payment-history-title">
         <h3 id="payment-history-title">Previous payments</h3>
@@ -95,7 +95,7 @@ export function StudentBilling() {
     <div className="profile-billing">
       {state.loading ? <p role="status" className="card">Loading payment details…</p> : state.error ? (
         <div role="alert" className="card error">{state.error} <button className="underline" onClick={state.refresh}>Retry</button></div>
-      ) : state.data && <BillingSummary data={state.data} />}
+      ) : state.data && <BillingSummary data={state.data} showStudentNote />}
     </div>
   );
 }
@@ -135,7 +135,7 @@ export function BillingAdmin({ students }: { students: PaymentStudent[] }) {
 
   return (
     <div className="stack">
-      <div className="page-head"><span className="eyebrow">SPARK ACADEMY / ADMIN</span><h1>Student payments</h1><p>Add fees and record payments received by the academy.</p></div>
+      <div className="page-head"><span className="eyebrow">SPARK ACADEMY / ADMIN</span><h1>Student payments</h1></div>
       <section className="card stack" aria-labelledby="payment-student-search">
         <h2 id="payment-student-search">Find a student</h2>
         <div className="grid two">

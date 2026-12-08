@@ -9,9 +9,9 @@ async function signIn(
   role: string,
 ) {
   await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in →", exact: true }).click();
+  await page.locator("#login-email").fill(email);
+  await page.locator("#login-password").fill(password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(new RegExp("/" + role + "$"), {
     timeout: 60000,
   });
@@ -28,7 +28,7 @@ test("administrator creates account; deactivate and reset invalidate its session
   );
   const tag = randomUUID().slice(0, 8),
     email = `e2e-${tag}@spark.example`,
-    password = `TestOnly-${randomUUID()}`;
+    password = tag;
   await page.goto("/admin/students");
   await page.getByRole("button", { name: "Add new", exact: true }).click();
   await page
@@ -36,7 +36,7 @@ test("administrator creates account; deactivate and reset invalidate its session
     .fill(`E2E Learner ${tag}`);
   await page.getByLabel("Email address", { exact: true }).fill(email);
   await page
-    .getByLabel("Initial password (12+ characters)", { exact: true })
+    .getByLabel("Initial password (8+ characters)", { exact: true })
     .fill(password);
   await page.getByLabel("Student ID", { exact: true }).fill("E2E-" + tag);
   await page.getByLabel("Class", { exact: true }).fill("HSC");
@@ -92,7 +92,12 @@ test("administrator creates account; deactivate and reset invalidate its session
   const otherTokens = messages
     .filter((m) => m.to === email && m !== mail)
     .map((m) => m.text.match(/token=([a-f0-9]+)/)[1]);
-  const newPassword = `Changed-${randomUUID()}`;
+  const newPassword = tag.slice(0, 7) + "!";
+  const tooShort = await student.request.post("/api/password-reset", {
+    headers,
+    data: { token, password: newPassword.slice(0, 7) },
+  });
+  expect(tooShort.status()).toBe(400);
   expect(
     (
       await student.request.post("/api/password-reset", {

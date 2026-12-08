@@ -1,4 +1,5 @@
 "use client";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import Link from "next/link";
 import { LoginView } from "./login-view";
 import { PublicHeader } from "./public-header";
@@ -139,10 +140,12 @@ export function AuthForm({
                 type="password"
                 name="password"
                 required
-                minLength={12}
+                minLength={PASSWORD_MIN_LENGTH}
+                aria-describedby="reset-password-hint"
                 maxLength={128}
                 autoComplete="new-password"
               />
+              <small id="reset-password-hint">Use at least {PASSWORD_MIN_LENGTH} characters.</small>
             </label>
           )}
           <button className="login-submit" disabled={busy}>

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { PASSWORD_MIN_LENGTH } from "../src/lib/password-policy";
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { dhakaDate, revisionDates } from "../src/lib/domain";
@@ -7,8 +8,8 @@ async function main() {
   if (process.env.NODE_ENV === "production")
     throw new Error("Demo seed is disabled in production");
   const password = process.env.DEMO_SEED_PASSWORD;
-  if (!password || password.length < 12)
-    throw new Error("Set DEMO_SEED_PASSWORD (12+ characters) in local .env");
+  if (!password || password.length < PASSWORD_MIN_LENGTH)
+    throw new Error(`Set DEMO_SEED_PASSWORD (${PASSWORD_MIN_LENGTH}+ characters) in local .env`);
   const passwordHash = await hash(password, 12);
   const admin = await db.user.upsert({
     where: { email: "admin@spark.example" },

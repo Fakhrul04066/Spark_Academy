@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { ensureGuardianCredential } from "@/services/guardian-credentials";
 import { checkQaStaffAccess, createQaQuestion } from "./qa-access";
 import { Prisma } from "@prisma/client";
@@ -947,7 +948,7 @@ export async function mutate(
       .object({
         name: str,
         email: z.email(),
-        password: z.string().min(12).max(128),
+        password: z.string().min(PASSWORD_MIN_LENGTH).max(128),
         className: str.optional(),
         studentCode: str.optional(),
         teacherCode,

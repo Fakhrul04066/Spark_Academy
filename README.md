@@ -10,7 +10,7 @@ Requires Node.js 22.12+ or 24, npm and PostgreSQL.
 npm install
 ```
 
-Copy `.env.example` to `.env`. Set random NEXTAUTH_SECRET and CRON_SECRET values, and your own DEMO_SEED_PASSWORD (12+ characters). For the optional bundled development PostgreSQL runtime:
+Copy `.env.example` to `.env`. Set random NEXTAUTH_SECRET and CRON_SECRET values, and your own DEMO_SEED_PASSWORD (8+ characters). For the optional bundled development PostgreSQL runtime:
 
 ```sh
 npm run db:local

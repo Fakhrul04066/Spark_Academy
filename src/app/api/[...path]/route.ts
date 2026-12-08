@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { checkQaMedia, manageQaAccess, readQa, readQaDiscussion, saveQa, updateQaSignal, writeQaDiscussion } from "@/services/qa-access";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
@@ -48,7 +49,7 @@ async function handler(req: Request, ctx: Context) {
         .object({
           email: z.email().optional(),
           token: z.string().max(200).optional(),
-          password: z.string().min(12).max(128).optional(),
+          password: z.string().min(PASSWORD_MIN_LENGTH).max(128).optional(),
         })
         .strict()
         .parse(body);

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { PASSWORD_MIN_LENGTH } from "../src/lib/password-policy";
 import { z } from "zod";
 import { hash } from "bcryptjs";
 import { db } from "../src/lib/db";
@@ -14,7 +15,7 @@ try {
     .parse(args);
   const password = z
     .string()
-    .min(12)
+    .min(PASSWORD_MIN_LENGTH)
     .max(128)
     .parse(process.env.ADMIN_INITIAL_PASSWORD);
   await db.user.create({

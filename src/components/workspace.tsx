@@ -1,4 +1,5 @@
 "use client";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { RevisionDate } from "./revision-date";
 import { ImageAttachment } from "./image-attachment";
 import { StudyDashboard } from "./study-dashboard";
@@ -67,7 +68,7 @@ const forms: Record<string, Field[]> = {
     { key: "email", label: "Email address", type: "email" },
     {
       key: "password",
-      label: "Initial password (12+ characters)",
+      label: `Initial password (${PASSWORD_MIN_LENGTH}+ characters)`,
       type: "password",
     },
     { key: "studentCode", label: "Student ID" },
@@ -80,7 +81,7 @@ const forms: Record<string, Field[]> = {
     { key: "email", label: "Email address", type: "email" },
     {
       key: "password",
-      label: "Initial password (12+ characters)",
+      label: `Initial password (${PASSWORD_MIN_LENGTH}+ characters)`,
       type: "password",
     },
   ],
@@ -1520,7 +1521,7 @@ function RecordForm({
                         : ""
                 }
                 required={f.required !== false}
-                minLength={f.type === "password" ? 12 : undefined}
+                minLength={f.type === "password" ? PASSWORD_MIN_LENGTH : undefined}
                 min={f.type === "number" || f.type === "money" ? 0 : undefined}
                 max={f.type === "money" ? 1000000 : undefined}
                 step={f.type === "money" ? "0.01" : undefined}

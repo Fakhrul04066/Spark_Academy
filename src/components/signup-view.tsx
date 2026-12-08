@@ -1,4 +1,5 @@
 "use client";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import Link from "next/link";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
@@ -94,7 +95,7 @@ export function SignupView() {
             </div>
             {errors[field.key] && <span className="signup-error" id={`signup-${field.key}-error`}>{errors[field.key]?.message}</span>}
           </div>)}
-          <span id="signup-password-hint" className="signup-hint">Use at least 8 characters for your password.</span>
+          <span id="signup-password-hint" className="signup-hint">Use at least {PASSWORD_MIN_LENGTH} characters for your password.</span>
           <button className="signup-submit" disabled={busy}>{busy ? "Sending code…" : "Send verification code"}</button>
         </form>}
         {!pending && !created && <GoogleSignInButton disabled={busy} />}

@@ -100,18 +100,88 @@ export function StudentBilling() {
   );
 }
 
-export function BillingAdmin({ students }: { students: { id: string; name: string; studentCode: string | null; email: string }[] }) {
-  const [student, setStudent] = useState("");
+type PaymentStudent = {
+  id: string;
+  name: string;
+  studentCode: string | null;
+  email: string;
+  className: string | null;
+};
+
+const searchText = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function BillingAdmin({ students }: { students: PaymentStudent[] }) {
+  const [studentId, setStudentId] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [search, setSearch] = useState("");
+
+  const classes = new Map<string, string>();
+  for (const student of students) {
+    const label = student.className?.trim();
+    if (label && !classes.has(searchText(label))) classes.set(searchText(label), label);
+  }
+  const classOptions = [...classes].sort(([, first], [, second]) =>
+    first.localeCompare(second, undefined, { numeric: true }),
+  );
+  const query = searchText(search);
+  const matches = students.filter((student) => {
+    const className = searchText(student.className ?? "");
+    const matchesClass = !classFilter || classFilter === "class:" + className;
+    return matchesClass && (
+      searchText(student.name).includes(query) || searchText(student.studentCode ?? "").includes(query)
+    );
+  });
+  const selected = matches.find((student) => student.id === studentId);
+
   return (
     <div className="stack">
       <div className="page-head"><span className="eyebrow">SPARK ACADEMY / ADMIN</span><h1>Student payments</h1><p>Add fees and record payments received by the academy.</p></div>
-      <label className="label card">Student
-        <select className="input" aria-label="Student" value={student} onChange={(e) => setStudent(e.target.value)}>
-          <option value="">Select a student</option>
-          {students.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.studentCode || s.email}</option>)}
-        </select>
-      </label>
-      {student ? <StudentLedger key={student} studentId={student} /> : <p className="card">Select a student to view their fees and payment history.</p>}
+      <section className="card stack" aria-labelledby="payment-student-search">
+        <h2 id="payment-student-search">Find a student</h2>
+        <div className="grid two">
+          <label className="label">Class
+            <select className="input" value={classFilter} onChange={(event) => {
+              setClassFilter(event.target.value);
+              setStudentId("");
+            }}>
+              <option value="">All classes</option>
+              {classOptions.map(([key, label]) => <option key={key} value={"class:" + key}>{label}</option>)}
+              {students.some((student) => !student.className?.trim()) && <option value="class:">Class not set</option>}
+            </select>
+          </label>
+          <label className="label">Student name or ID
+            <input className="input" type="search" value={search} placeholder="Search by name or Student ID"
+              maxLength={200} onChange={(event) => {
+                setSearch(event.target.value);
+                setStudentId("");
+              }} />
+          </label>
+        </div>
+        <p className="muted" role="status">
+          {matches.length ? `${matches.length} ${matches.length === 1 ? "student" : "students"} found` : "No students match your search."}
+        </p>
+        {!!matches.length && (
+          <ul className="grid gap-2 max-h-72 overflow-y-auto pr-1" aria-label="Matching students">
+            {matches.map((student) => (
+              <li key={student.id}>
+                <button type="button" className={`btn w-full !h-auto !justify-start whitespace-normal text-left ${selected?.id === student.id ? "" : "secondary"}`}
+                  aria-pressed={selected?.id === student.id} onClick={() => setStudentId(student.id)}>
+                  <span className="min-w-0 break-words">
+                    {student.name} � {student.studentCode || student.email}
+                    <small className="block">{student.className?.trim() || "Class not set"}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {selected ? (
+        <>
+          <h2>Payments for {selected.name}</h2>
+          <StudentLedger key={selected.id} studentId={selected.id} />
+        </>
+      ) : <p className="card">Select a student to view their fees and payment history.</p>}
     </div>
   );
 }

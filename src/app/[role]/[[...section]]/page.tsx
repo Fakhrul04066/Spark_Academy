@@ -38,7 +38,9 @@ export default async function Page({
       {module === "batch-progress" && key === "ADMIN" ? <AdminBatchProgress batchId={typeof batchId === "string" ? batchId : undefined} /> :
       module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
       module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({
-        where: { role: "STUDENT" }, orderBy: { name: "asc" }, select: { id: true, name: true, studentCode: true, email: true },
+        where: { role: "STUDENT" },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true, studentCode: true, email: true, className: true },
       })} /> : module === "teacher-payments" ? <TeacherPayments teachers={key === "ADMIN" ? await db.user.findMany({
         where: { role: "TEACHER" }, orderBy: { name: "asc" }, select: { id: true, name: true, teacherCode: true },
       }) : undefined} /> : qa ? <QaPage student={key === "STUDENT"} admin={key === "ADMIN"} /> : <Workspace

@@ -81,6 +81,7 @@ export function StudyDashboard({
   catalog: Row;
   base: string;
 }) {
+  const admin = role === "ADMIN";
   const student = role === "STUDENT",
     today = dhakaDate();
   const revisions: Row[] = (catalog.revisions || []).filter(
@@ -101,13 +102,13 @@ export function StudyDashboard({
   const summary = data.attendanceSummary || { total: 0, present: 0, absent: 0 };
   const metrics = [
     {
-      label: student ? "Lessons completed" : "Students",
+      label: student ? "Lessons completed" : "Total students",
       value: student
         ? `${data.completedLessons} / ${data.lessons}`
         : number(data.students || 0),
       note: student
         ? "Across your enrolled courses"
-        : "In your academic workspace",
+        : "Registered student accounts",
       href: student
         ? "#learning-progress"
         : `${base}/${role === "ADMIN" ? "students" : "batches"}`,
@@ -139,12 +140,12 @@ export function StudyDashboard({
     <div className="study-dashboard">
       <header className="desk-heading">
         <div>
-          <p className="desk-context">
+          {!admin && <p className="desk-context">
             {name}
             {catalog.batches?.length
               ? " · " + catalog.batches.map((b: Row) => b.name).join(", ")
               : " · Spark Academy"}
-          </p>
+          </p>}
           <h1>
             {readOnly ? "Your student dashboard" : student
               ? "Your study overview"
@@ -157,7 +158,7 @@ export function StudyDashboard({
               ? "Your classes, attendance and progress, together."
               : role === "TEACHER"
                 ? "Your class schedule and teaching tools."
-                : "Classes, student attendance and academic progress, together."}
+                : "Student enrollment and available exams."}
           </p>
         </div>
         <div className="desk-heading-actions">
@@ -184,8 +185,8 @@ export function StudyDashboard({
           </Link>}
         </div>
       </header>
-      {role !== "TEACHER" && <div className="desk-overview" aria-label="Academic overview">
-        {(readOnly ? metrics.slice(0, -1) : metrics).map((metric) => (
+      {role !== "TEACHER" && <div className={admin ? "desk-overview desk-overview-admin" : "desk-overview"} aria-label="Academic overview">
+        {(admin ? [metrics[0], metrics[3]] : readOnly ? metrics.slice(0, -1) : metrics).map((metric) => (
           <a href={metric.href} key={metric.label} className="desk-metric">
             <span>{metric.label}</span>
             <strong>{metric.value}</strong>
@@ -193,7 +194,7 @@ export function StudyDashboard({
           </a>
         ))}
       </div>}
-      <div className={role === "TEACHER" ? undefined : "desk-main-grid"}>
+      {!admin && <div className={role === "TEACHER" ? undefined : "desk-main-grid"}>
         <DailyRoutine catalog={catalog} base={base} student={student} apiBase={readOnly ? "/api/guardian/" : "/api/"} />
         {role !== "TEACHER" && <AttendanceOverview
           summary={summary}
@@ -201,7 +202,7 @@ export function StudyDashboard({
           student={student}
           base={base}
         />}
-      </div>
+      </div>}
       {role === "TEACHER" ? (
         <section className="desk-panel" aria-labelledby="teaching-shortcuts-title">
           <PanelHeading title="Quick actions" id="teaching-shortcuts-title" />
@@ -219,35 +220,31 @@ export function StudyDashboard({
           </div>
         </section>
       ) : <>
-      <div className={readOnly ? undefined : "desk-secondary-grid"}>
+      {student && <div className={readOnly ? undefined : "desk-secondary-grid"}>
         <section
           className="desk-panel"
           id="learning-progress"
           aria-labelledby="progress-title"
         >
           <PanelHeading
-            title={student ? "Learning progress" : "Academic progress"}
+            title="Learning progress"
             id="progress-title"
           >
             {!readOnly && <Link
               className="desk-text-link"
-              href={`${base}/${student ? "lessons" : "results"}`}
+              href={`${base}/lessons`}
             >
-              {student ? "Open lessons" : "View results"}
+              Open lessons
               <ArrowRight size={16} strokeWidth={1.5} />
             </Link>}
           </PanelHeading>
           <p className="desk-description">
-            {student
-              ? "A subject-by-subject view of the lessons you have completed."
-              : "Released exam scores across your assigned subjects."}
+            A subject-by-subject view of the lessons you have completed.
           </p>
           {catalog.progress?.length ? (
             <div className="desk-subjects">
               {catalog.progress.map((subject: Row) => {
-                const value = student
-                  ? subject.percentage
-                  : subject.averageScore;
+                const value = subject.percentage;
                 return (
                   <div className="desk-subject" key={subject.subject}>
                     <div className="desk-subject-label">
@@ -260,8 +257,7 @@ export function StudyDashboard({
                       className="desk-progress-track"
                       role="progressbar"
                       aria-label={
-                        subject.subject +
-                        (student ? " lesson completion" : " average exam score")
+                        subject.subject + " lesson completion"
                       }
                       aria-valuemin={0}
                       aria-valuemax={100}
@@ -275,16 +271,10 @@ export function StudyDashboard({
                     </div>
                     <div className="desk-subject-meta">
                       <span>
-                        {student
-                          ? `${subject.completed} of ${subject.total} lessons completed`
-                          : subject.averageScore === null
-                            ? "No released exam results"
-                            : "Average released score"}
+                        {subject.completed} of {subject.total} lessons completed
                       </span>
                       <span>
-                        {student
-                          ? `${subject.completedChapters} of ${subject.chapters} chapters`
-                          : `${subject.chapters} chapters`}
+                        {subject.completedChapters} of {subject.chapters} chapters
                       </span>
                     </div>
                   </div>
@@ -305,17 +295,10 @@ export function StudyDashboard({
           aria-labelledby="revision-title"
         >
           <PanelHeading title="Revision plan" id="revision-title">
-            {!readOnly && <Link
-              className="desk-text-link"
-              href={`${base}/${role === "ADMIN" ? "revision-schedules" : "revision"}`}
-            >
-              Open planner
-            </Link>}
+            <Link className="desk-text-link" href={`${base}/revision`}>Open planner</Link>
           </PanelHeading>
           <p className="desk-description">
-            {student
-              ? "A little practice now makes the next lesson easier."
-              : "Scheduled follow-ups from the revision tracker."}
+            A little practice now makes the next lesson easier.
           </p>
           {revisions.length ? (
             <ol className="desk-revision-list">
@@ -345,9 +328,9 @@ export function StudyDashboard({
             </p>
           )}
         </section>}
-      </div>
-      <div className={readOnly ? undefined : "desk-main-grid"}>
-        <section
+      </div>}
+      <div className={readOnly || admin ? undefined : "desk-main-grid"}>
+        {student && <section
           className="desk-panel"
           id="exam-performance"
           aria-labelledby="performance-title"
@@ -379,9 +362,7 @@ export function StudyDashboard({
                     <div>
                       <h3>{result.title}</h3>
                       <span>
-                        {student
-                          ? `Position #${result.position}`
-                          : result.subject}
+                        Position #{result.position}
                       </span>
                     </div>
                     <strong>{number(result.percentage)}%</strong>
@@ -395,7 +376,7 @@ export function StudyDashboard({
               <p>Once an exam result is released, you can track it here.</p>
             </div>
           )}
-        </section>
+        </section>}
         {!readOnly && <section className="desk-panel" aria-labelledby="questions-title">
           <PanelHeading title="Recent Q&A" id="questions-title">
             {!readOnly && <Link className="desk-text-link" href={`${base}/questions`}>

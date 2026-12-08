@@ -32,6 +32,7 @@ const icons: Record<string, typeof BookOpen> = {
   exams: ClipboardCheck,
   results: ChartNoAxesCombined,
   progress: ChartNoAxesCombined,
+  "batch-progress": ChartNoAxesCombined,
   attendance: CalendarDays,
   routines: CalendarDays,
   questions: Headphones,

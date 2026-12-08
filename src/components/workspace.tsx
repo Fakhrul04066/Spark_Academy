@@ -261,10 +261,10 @@ export function Workspace({
           revisions,
           questions,
         ] = await Promise.all([
-          role === "TEACHER" ? [] : api("progress"),
+          role === "STUDENT" ? api("progress") : [],
           api("exams?open=true"),
-          role === "TEACHER" ? [] : api("results"),
-          role === "TEACHER" ? [] : api("revision-schedules"),
+          role === "STUDENT" ? api("results") : [],
+          role === "STUDENT" ? api("revision-schedules") : [],
           role === "TEACHER" ? [] : api("questions"),
         ]);
         if (sequence === requestId.current)

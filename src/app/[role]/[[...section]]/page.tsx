@@ -7,6 +7,7 @@ import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
 import { BillingAdmin } from "@/components/billing";
 import { TeacherPayments } from "@/components/teacher-payments";
+import { AdminBatchProgress } from "@/components/admin-batch-progress";
 import { GuardianAdmin } from "@/components/guardian-admin";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -26,6 +27,7 @@ export default async function Page({
   if (key === "TEACHER" && module === "subjects") redirect("/teacher/profile");
   if (!navigation[key].some(([k]) => k === module) && module !== "attempt")
     notFound();
+  const batchId = module === "batch-progress" ? (await searchParams).batchId : undefined;
   const qa = module === "questions";
   const photo = await db.user.findUnique({ where: { id: user.id }, select: { avatarKey: true, updatedAt: true } });
   return (
@@ -33,7 +35,8 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
-      {module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
+      {module === "batch-progress" && key === "ADMIN" ? <AdminBatchProgress batchId={typeof batchId === "string" ? batchId : undefined} /> :
+      module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
       module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({
         where: { role: "STUDENT" }, orderBy: { name: "asc" }, select: { id: true, name: true, studentCode: true, email: true },
       })} /> : module === "teacher-payments" ? <TeacherPayments teachers={key === "ADMIN" ? await db.user.findMany({

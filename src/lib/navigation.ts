@@ -36,6 +36,7 @@ export const navigation = {
     ["payments", "Student payments"],
     ["teachers", "Teacher management"],
     ["batches", "Batch management"],
+    ["batch-progress", "Batch Progress"],
     ["enrollments", "Enrollments"],
     ["guardian-access", "Guardian Access Management"],
     ["assignments", "Teacher assignments"],

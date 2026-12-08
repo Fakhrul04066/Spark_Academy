@@ -14,6 +14,7 @@ export async function sendEmail(
   text: string,
   key: string,
 ) {
+  if (process.env.SPARK_STAGING === "1") throw new HttpError(503, "Email delivery is disabled on staging");
   if (
     process.env.EMAIL_MODE === "local" &&
     process.env.NODE_ENV !== "production"

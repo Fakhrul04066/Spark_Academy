@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { createDatabaseClient } from "../../src/lib/db";
 
-const db = new PrismaClient();
+const db = createDatabaseClient();
 const studentPassword = "LocalStudentPassword2026Guardian";
 
 const url = new URL(process.env.DATABASE_URL || "http://invalid");

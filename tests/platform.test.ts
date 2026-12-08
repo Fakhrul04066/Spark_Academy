@@ -418,8 +418,10 @@ describe("Database-backed permissions and workflows", () => {
       ],
     });
     f.exam = exam.id!;
-    const attempt = await attemptAction(f.student, "start", { examId: f.exam });
-    const resumed = await attemptAction(f.student, "start", { examId: f.exam });
+    const [attempt, resumed] = await Promise.all([
+      attemptAction(f.student, "start", { examId: f.exam }),
+      attemptAction(f.student, "start", { examId: f.exam }),
+    ]);
     expect(resumed.id).toBe(attempt.id);
     const a = await readAttempt(f.student, attempt.id!);
     expect(a.questions[0]).not.toHaveProperty("correctOption");
@@ -428,7 +430,11 @@ describe("Database-backed permissions and workflows", () => {
       id: attempt.id,
       answers: [{ questionId: a.questions[0].id, option: 0 }],
     });
-    await attemptAction(f.student, "submit", { id: attempt.id });
+    const submissions = await Promise.all([
+      attemptAction(f.student, "submit", { id: attempt.id }),
+      attemptAction(f.student, "submit", { id: attempt.id }),
+    ]);
+    expect(submissions[0]).toEqual(submissions[1]);
     const hidden = await readAttempt(f.student, attempt.id!);
     expect(hidden).not.toHaveProperty("score");
     await db.exam.update({

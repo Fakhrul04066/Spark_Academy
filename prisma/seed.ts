@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { createDatabaseClient } from "../src/lib/db";
 import { hash } from "bcryptjs";
 import { dhakaDate, revisionDates } from "../src/lib/domain";
-const db = new PrismaClient();
+const db = createDatabaseClient();
 async function main() {
   if (process.env.NODE_ENV === "production")
     throw new Error("Demo seed is disabled in production");

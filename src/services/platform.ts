@@ -1,4 +1,4 @@
-import { ensureGuardianCredential } from "@/services/guardian-credentials";
+import { ensureGuardianCredential, prepareGuardianCredential } from "@/services/guardian-credentials";
 import { checkQaStaffAccess, createQaQuestion } from "./qa-access";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -1486,11 +1486,12 @@ export async function mutate(
     }
     case "enrollments": {
       const enrollment = fields.enrollments.parse(data);
+      const credential = await prepareGuardianCredential(enrollment.userId);
       result = await db.$transaction(async (tx) => {
         const created = await tx.enrollment.create({ data: enrollment });
-        await ensureGuardianCredential(tx, enrollment.userId);
+        await ensureGuardianCredential(tx, enrollment.userId, credential);
         return created;
-      });
+      }, { timeout: 20_000 });
       break;
     }
     case "assignments":
@@ -1688,6 +1689,18 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
   await audit(u.id, "exam.save", exam.id);
   return { id: exam.id };
 }
+async function examTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, starting = false) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(run, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
+      if (attempt >= 2 || (code !== "P2034" && !(starting && code === "P2002"))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1) + Math.random() * 20));
+    }
+  }
+}
+
 export async function attemptAction(
   u: Actor,
   action: string,
@@ -1718,7 +1731,7 @@ export async function attemptAction(
       400,
       "Exam is not currently available",
     );
-    return db.$transaction(
+    return examTransaction(
       async (tx) => {
         const existing = await tx.examAttempt.findMany({
           where: { examId: exam.id, userId: u.id },
@@ -1743,7 +1756,7 @@ export async function attemptAction(
         });
         return { id: a.id };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      true,
     );
   }
   const d = z
@@ -1760,7 +1773,7 @@ export async function attemptAction(
     })
     .strict()
     .parse(body);
-  return db.$transaction(
+  return examTransaction(
     async (tx) => {
       const a = await tx.examAttempt.findUniqueOrThrow({
         where: { id: d.id },
@@ -1770,12 +1783,15 @@ export async function attemptAction(
         },
       });
       check(a.userId === u.id);
-      check(!a.submittedAt, 409, "Attempt already submitted");
       check(
         await tx.enrollment.findUnique({
           where: { userId_batchId: { userId: u.id, batchId: a.exam.batchId } },
         }),
       );
+      if (a.submittedAt && action === "submit") {
+        return { submitted: true, expired: +a.submittedAt === +a.deadline, releaseAt: a.exam.releaseAt };
+      }
+      check(!a.submittedAt, 409, "Attempt already submitted");
       const expired = new Date() > a.deadline;
       if (d.answers && !expired) {
         check(
@@ -1783,19 +1799,20 @@ export async function attemptAction(
           400,
           "Duplicate answers",
         );
+        const questions = new Map(a.exam.questions.map((question) => [question.id, question.options.length]));
         for (const answer of d.answers) {
-          const q = a.exam.questions.find((q) => q.id === answer.questionId);
-          check(q && answer.option < q.options.length, 400, "Invalid answer");
-          await tx.studentAnswer.upsert({
-            where: {
-              attemptId_questionId: {
-                attemptId: a.id,
-                questionId: answer.questionId,
-              },
-            },
-            create: { ...answer, attemptId: a.id },
-            update: { option: answer.option },
-          });
+          const options = questions.get(answer.questionId);
+          check(options !== undefined && answer.option < options, 400, "Invalid answer");
+        }
+        if (d.answers.length) {
+          const rows = d.answers.map((answer) =>
+            Prisma.sql`(${crypto.randomUUID()}, ${a.id}, ${answer.questionId}, ${answer.option})`,
+          );
+          await tx.$executeRaw`
+            INSERT INTO "StudentAnswer" ("id", "attemptId", "questionId", "option")
+            VALUES ${Prisma.join(rows)}
+            ON CONFLICT ("attemptId", "questionId") DO UPDATE SET "option" = EXCLUDED."option"
+          `;
         }
       }
       if (action === "submit" || expired) {
@@ -1811,7 +1828,6 @@ export async function attemptAction(
       }
       return { saved: true };
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
 }
 export async function readAttempt(u: Actor, attemptId: string) {

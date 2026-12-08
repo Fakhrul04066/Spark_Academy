@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { createDatabaseClient } from "../../src/lib/db";
 import "dotenv/config";
 async function login(page: Page, role: string) {
   await page.goto("/login");
@@ -27,7 +27,7 @@ test("revision circle checkboxes update lights; private doubt images upload and 
   page,
   browser,
 }) => {
-  const db = new PrismaClient();
+  const db = createDatabaseClient();
   let topicId: string | undefined,
     questionId: string | undefined,
     imageId: string | undefined;

@@ -14,3 +14,8 @@ legacy/
 .vercel/
 
 .next-perf/
+
+.open-next/
+.wrangler/
+.dev.vars*
+tests/load/*.local.json

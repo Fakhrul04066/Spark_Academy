@@ -332,7 +332,7 @@ export function Workspace({
         ? ["lessons", "resources", "exams"].includes(module)
         : ["questions", "revision", "feedback"].includes(module);
 
-  if (module === "attempt" && recordId) return <ExamRunner id={recordId} />;
+  if (module === "attempt" && recordId) return <ExamRunner key={recordId} id={recordId} />;
 
   return (
     <>

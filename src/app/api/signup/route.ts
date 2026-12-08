@@ -24,6 +24,7 @@ function digest(secret: string, nonce: string, code: string) {
 export async function POST(req: Request) {
   try {
     sameOrigin(req);
+    check(process.env.SPARK_STAGING !== "1", 503, "Signup email is disabled on staging.");
     const body = await req.text();
     check(body.length <= 4096, 413, "Request is too large");
     const data = requestSchema.parse(JSON.parse(body));

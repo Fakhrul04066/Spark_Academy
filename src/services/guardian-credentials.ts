@@ -33,10 +33,19 @@ async function generateCredential(studentId: string) {
   };
 }
 
-export async function ensureGuardianCredential(tx: Prisma.TransactionClient, studentId: string) {
-  if (await tx.guardianCredential.findUnique({ where: { studentId }, select: { studentId: true } })) return;
+export async function prepareGuardianCredential(studentId: string) {
+  const existing = await db.guardianCredential.findUnique({ where: { studentId }, select: { studentId: true } });
+  return existing ? null : generateCredential(studentId);
+}
+
+export async function ensureGuardianCredential(
+  tx: Prisma.TransactionClient,
+  studentId: string,
+  prepared: Awaited<ReturnType<typeof prepareGuardianCredential>>,
+) {
+  if (!prepared) return;
   await tx.guardianCredential.createMany({
-    data: { studentId, ...await generateCredential(studentId) },
+    data: { studentId, ...prepared },
     skipDuplicates: true,
   });
 }
@@ -58,6 +67,8 @@ export async function verifyGuardianPassword(email: string, password: string) {
 
 export async function manageGuardianCredential(admin: Actor, studentId: string, action: "reveal" | "generate" | "reset") {
   check(admin.role === "ADMIN");
+  const prepared = action === "generate" ? await prepareGuardianCredential(studentId) : null;
+  const replacement = action === "reset" ? await generateCredential(studentId) : null;
   return db.$transaction(async (tx) => {
     const student = await tx.user.findFirst({
       where: { id: studentId, role: "STUDENT", enrollments: { some: {} } },
@@ -66,11 +77,10 @@ export async function manageGuardianCredential(admin: Actor, studentId: string, 
     check(student, 404, "Enrolled student not found");
     let password: string | undefined;
     if (action === "generate") {
-      await ensureGuardianCredential(tx, student.id);
+      await ensureGuardianCredential(tx, student.id, prepared);
     } else if (action === "reset") {
-      const data = await generateCredential(student.id);
       const result = await tx.guardianCredential.updateMany({
-        where: { studentId }, data: { ...data, version: { increment: 1 } },
+        where: { studentId }, data: { ...replacement, version: { increment: 1 } },
       });
       check(result.count, 404, "Guardian credential not found");
     } else {
@@ -86,5 +96,5 @@ export async function manageGuardianCredential(admin: Actor, studentId: string, 
     }
     await tx.auditLog.create({ data: { actorId: admin.id, action: "guardian." + action, resource: studentId } });
     return password;
-  });
+  }, { timeout: 20_000 });
 }

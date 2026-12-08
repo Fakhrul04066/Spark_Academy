@@ -1,0 +1,50 @@
+name: Cloudflare validation
+on:
+  pull_request:
+  push:
+    branches: [cloudflare-staging]
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: spark
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: spark_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U spark -d spark_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://spark:local-ci-only@127.0.0.1:5432/spark_test
+      NEXTAUTH_URL: http://127.0.0.1:3000
+      NEXTAUTH_SECRET: spark-ci-ephemeral-auth-secret-do-not-reuse
+      DEMO_SEED_PASSWORD: spark-ci-synthetic-password
+      STORAGE_MODE: local
+      EMAIL_MODE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - name: Verify migrations against disposable PostgreSQL
+        run: npm run db:deploy && npx prisma migrate status
+      - run: npm run typecheck
+      - run: npm test
+      - name: Verify Guardian integration in the app
+        run: |
+          npx playwright install --with-deps chromium
+          npx next dev --webpack --hostname 127.0.0.1 > /tmp/spark-next-ci.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:3000/login > /dev/null
+          npx playwright test tests/e2e/guardian-access.spec.ts --project=desktop --timeout=300000 --trace=off
+      - name: Build and package the Worker
+        run: npm run cf:build && npm run cf:dry-run

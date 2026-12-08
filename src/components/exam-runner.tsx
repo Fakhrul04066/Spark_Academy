@@ -44,6 +44,8 @@ export function ExamRunner({ id }: { id: string }) {
     [busy, setBusy] = useState(false);
   const answerRef = useRef(answers),
     submitting = useRef(false),
+    pending = useRef(new Map<string, number>()),
+    saving = useRef(false),
     saveChain = useRef<Promise<unknown>>(Promise.resolve());
   const load = async () => {
     const a = await request(id);
@@ -75,6 +77,7 @@ export function ExamRunner({ id }: { id: string }) {
     try {
       await saveChain.current;
       await request("submit", payload());
+      pending.current.clear();
       await load();
       setError("");
     } catch (e) {
@@ -86,42 +89,64 @@ export function ExamRunner({ id }: { id: string }) {
   }
   useEffect(() => {
     if (!attempt || attempt.submittedAt) return;
+    let expirySubmissionStarted = false;
     const tick = () => {
       const remaining = Math.max(
         0,
         Math.ceil((+new Date(attempt.deadline) - Date.now()) / 1000),
       );
       setSeconds(remaining);
-      if (!remaining) submit();
+      if (!remaining && !expirySubmissionStarted) {
+        expirySubmissionStarted = true;
+        submit();
+      }
     };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [attempt?.deadline, attempt?.submittedAt]);
+  function flushAnswers() {
+    if (saving.current || submitting.current || !pending.current.size || !navigator.onLine) return;
+    saving.current = true;
+    const batch = [...pending.current];
+    setStatus("Saving…");
+    saveChain.current = request("save", {
+      id,
+      answers: batch.map(([questionId, option]) => ({ questionId, option })),
+    }).then(async (result) => {
+      if (result.submitted) {
+        pending.current.clear();
+        await load();
+        return;
+      }
+      for (const [questionId, option] of batch) {
+        if (pending.current.get(questionId) === option) pending.current.delete(questionId);
+      }
+      setStatus(pending.current.size ? "Waiting to save" : "Answers saved");
+      setError("");
+    }).catch(() => {
+      setStatus("Connection interrupted. Answers will retry.");
+    }).finally(() => {
+      saving.current = false;
+    });
+  }
+  useEffect(() => {
+    if (!attempt || attempt.submittedAt) return;
+    const timer = setInterval(flushAnswers, 3000);
+    window.addEventListener("online", flushAnswers);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", flushAnswers);
+    };
+  }, [id, attempt?.id, attempt?.submittedAt]);
+
   function select(questionId: string, option: number) {
     const next = { ...answerRef.current, [questionId]: option };
     answerRef.current = next;
     setAnswers(next);
-    setStatus("Saving…");
-    saveChain.current = saveChain.current
-      .catch(() => {})
-      .then(() =>
-        request("save", {
-          id,
-          answers: Object.entries(next).map(([questionId, option]) => ({
-            questionId,
-            option,
-          })),
-        }),
-      )
-      .then(() => {
-        setStatus("Answers saved");
-        setError("");
-      })
-      .catch((e) => {
-        setStatus("Not saved");
-        setError(e.message);
-      });
+    pending.current.set(questionId, option);
+    setStatus("Waiting to save");
+    flushAnswers();
   }
   if (!attempt)
     return (

@@ -7,7 +7,7 @@ import { GoogleSignInButton } from "./google-signin-button";
 import type { UseFormRegister, FieldErrors } from "react-hook-form";
 type Values = { email: string; password: string };
 export function LoginView({ register, errors, submit, busy, error, showPassword, toggle }: { register: UseFormRegister<Values>; errors: FieldErrors<Values>; submit: React.FormEventHandler<HTMLFormElement>; busy: boolean; error: string; showPassword: boolean; toggle: () => void }) {
-return <div className="spark-login auth-redesign" lang="en">
+return <div className="spark-login auth-redesign auth-redesign-login" lang="en">
   <PublicHeader />
   <main className="auth-layout">
     <section className="auth-panel" aria-labelledby="login-title">

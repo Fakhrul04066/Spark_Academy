@@ -190,3 +190,33 @@
 @media (max-width: 360px) {
   .auth-redesign .auth-panel { padding-inline: 16px; }
 }
+
+.auth-redesign.auth-redesign-login {
+  --auth-bg: #111719;
+  --auth-panel: #171f22;
+  --auth-accent: #a7cdb8;
+}
+
+.auth-redesign-login .auth-study-panel {
+  background: #202e2a;
+  border: 1px solid #374b42;
+  color: #e3eee7;
+}
+
+.auth-redesign-login .auth-study-sheet {
+  background: #19241f;
+  border-color: #3d5147;
+}
+
+.auth-redesign-login .auth-study-row { border-color: #34463d; }
+.auth-redesign-login .auth-study-row small { color: #b2c8bb; }
+
+.auth-redesign-login .auth-panel .login-submit {
+  background: #315345;
+  border-color: #48715f;
+  color: #f1f7f3;
+}
+
+.auth-redesign-login .auth-panel .login-submit:hover:not(:disabled) {
+  background: #3c6353;
+}

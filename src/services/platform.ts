@@ -889,7 +889,9 @@ export async function mutate(
     const data = { ...record, amountMinor: amountTaka, paid: payment === "Paid" };
     const saved = await db.$transaction(async (tx) => {
       if (method === "PATCH") {
-        const current = await tx.teacherClassRecord.findUnique({ where: { id: id.parse(recordId) } });
+        const recordKey = id.parse(recordId);
+        await tx.$queryRaw`SELECT "id" FROM "TeacherClassRecord" WHERE "id" = ${recordKey} FOR UPDATE`;
+        const current = await tx.teacherClassRecord.findUnique({ where: { id: recordKey } });
         if (current && await tx.attendanceSession.findFirst({ where: { batchId: current.batchId, date: current.date, sessionKey: current.id } })) {
           check(current.teacherId === data.teacherId && current.batchId === data.batchId &&
             current.subjectId === data.subjectId && current.classNumber === data.classNumber && current.date === data.date,
@@ -1060,7 +1062,7 @@ export async function mutate(
         };
         const record = await tx.teacherClassRecord.upsert({
           where: { teacherId_batchId_subjectId_classNumber: identity },
-          create: { ...identity, date: data.date },
+          create: { ...identity, date: data.date, amountMinor: 0 },
           update: { classNumber: data.classNumber },
         });
         check(record.date === data.date, 409, "That class number is already recorded for another date");

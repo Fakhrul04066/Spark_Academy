@@ -310,8 +310,9 @@ model AttendanceSession {
   date    String
   batch   Batch              @relation(fields: [batchId], references: [id], onDelete: Restrict)
   records AttendanceRecord[]
+  sessionKey String          @default("")
 
-  @@unique([batchId, date])
+  @@unique([batchId, date, sessionKey])
 }
 
 model AttendanceRecord {

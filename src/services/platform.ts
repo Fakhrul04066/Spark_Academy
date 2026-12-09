@@ -219,7 +219,11 @@ export async function getData(
               take: 1000,
             })
           : [];
-      return { subjects, batches, teachers, students };
+      const attendanceAssignments = u.role === "TEACHER" ? await db.teacherAssignment.findMany({
+        where: { userId: u.id },
+        select: { batchId: true, subjectId: true },
+      }) : [];
+      return { subjects, batches, teachers, students, attendanceAssignments };
     }
     case "profile": {
       const profile = await db.user.findUnique({
@@ -502,7 +506,7 @@ export async function getData(
       const batch = params.get("batchId"),
         student = params.get("studentId");
       if (batch) await academicAccess(u, batch);
-      return db.attendanceSession.findMany({
+      const sessions = await db.attendanceSession.findMany({
         where: {
           batchId: batch ? batch : { in: ids },
           ...(params.get("date") ? { date: params.get("date")! } : {}),
@@ -531,6 +535,14 @@ export async function getData(
         skip,
         take,
       });
+      const classIds = sessions.map((session) => session.sessionKey).filter(Boolean);
+      if (!classIds.length) return sessions;
+      const classes = await db.teacherClassRecord.findMany({
+        where: { id: { in: classIds } },
+        select: { id: true, classNumber: true, subject: { select: { name: true } } },
+      });
+      const byId = new Map(classes.map((record) => [record.id, record]));
+      return sessions.map((session) => ({ ...session, teacherClass: byId.get(session.sessionKey) }));
     }
     case "progress": {
       const lessons = await db.lesson.findMany({
@@ -876,6 +888,14 @@ export async function mutate(
     }))?.role === "TEACHER", 400, "Choose a teacher");
     const data = { ...record, amountMinor: amountTaka, paid: payment === "Paid" };
     const saved = await db.$transaction(async (tx) => {
+      if (method === "PATCH") {
+        const current = await tx.teacherClassRecord.findUnique({ where: { id: id.parse(recordId) } });
+        if (current && await tx.attendanceSession.findFirst({ where: { batchId: current.batchId, date: current.date, sessionKey: current.id } })) {
+          check(current.teacherId === data.teacherId && current.batchId === data.batchId &&
+            current.subjectId === data.subjectId && current.classNumber === data.classNumber && current.date === data.date,
+            400, "The teacher, batch, subject, class number and date are linked to attendance");
+        }
+      }
       const row = method === "PATCH"
         ? await tx.teacherClassRecord.update({ where: { id: id.parse(recordId) }, data })
         : await tx.teacherClassRecord.create({ data });
@@ -999,13 +1019,20 @@ export async function mutate(
       .object({
         batchId: id,
         date: day,
+        subjectId: id.optional(),
+        classNumber: z.number().int().min(1).max(999999).optional(),
         records: z
           .array(z.object({ userId: id, present: z.boolean() }).strict())
           .max(1000),
       })
       .strict()
       .parse(body);
-    await academicAccess(u, data.batchId);
+    check(u.role !== "TEACHER" || (data.subjectId && data.classNumber), 400, "Choose a subject and enter the class number");
+    await academicAccess(u, data.batchId, data.subjectId);
+    if (u.role === "TEACHER") {
+      check(data.date <= dhakaDate(), 400, "A completed class cannot have a future date");
+      check(data.records.length, 400, "Record attendance for at least one student");
+    }
     const students = await db.enrollment.findMany({
       where: { batchId: data.batchId },
       select: { userId: true },
@@ -1021,10 +1048,29 @@ export async function mutate(
       "Duplicate attendance record",
     );
     await db.$transaction(async (tx) => {
+      let sessionKey = "";
+      if (u.role === "TEACHER" && data.subjectId && data.classNumber) {
+        const assignment = { userId: u.id, batchId: data.batchId, subjectId: data.subjectId };
+        const assigned = await tx.teacherAssignment.findUnique({
+          where: { userId_batchId_subjectId: assignment },
+        });
+        check(assigned);
+        const identity = {
+          teacherId: u.id, batchId: data.batchId, subjectId: data.subjectId, classNumber: data.classNumber,
+        };
+        const record = await tx.teacherClassRecord.upsert({
+          where: { teacherId_batchId_subjectId_classNumber: identity },
+          create: { ...identity, date: data.date },
+          update: { classNumber: data.classNumber },
+        });
+        check(record.date === data.date, 409, "That class number is already recorded for another date");
+        sessionKey = record.id;
+      }
+      const identity = { batchId: data.batchId, date: data.date, sessionKey };
       const session = await tx.attendanceSession.upsert({
-        where: { batchId_date: { batchId: data.batchId, date: data.date } },
-        create: { batchId: data.batchId, date: data.date },
-        update: {},
+        where: { batchId_date_sessionKey: identity },
+        create: identity,
+        update: { sessionKey },
       });
       for (const r of data.records)
         await tx.attendanceRecord.upsert({

@@ -661,6 +661,7 @@ export function Workspace({
                 {module === "attendance" && role !== "STUDENT" && (
                   <AttendanceForm
                     catalog={catalog}
+                    teacher={role === "TEACHER"}
                     save={(body) => act("attendance", "POST", body)}
                   />
                 )}
@@ -1045,6 +1046,7 @@ export function Workspace({
                               <>
                                 <h3>
                                   {r.date} · {r.batch.name}
+                                  {r.teacherClass && <> · {r.teacherClass.subject.name} · Class {r.teacherClass.classNumber}</>}
                                 </h3>
                                 <div className="flex mt-4">
                                   {r.records.map((a: Row) => (
@@ -1767,14 +1769,21 @@ function Profile({
 
 function AttendanceForm({
   catalog,
+  teacher,
   save,
 }: {
   catalog: Row;
+  teacher: boolean;
   save: (body: Row) => Promise<boolean>;
 }) {
   const [batch, setBatch] = useState(""),
     [students, setStudents] = useState<Row[]>([]),
     [error, setError] = useState("");
+  const request = useRef(0);
+  const subjects = (catalog.subjects ?? []).filter((subject: Row) =>
+    catalog.attendanceAssignments?.some((assignment: Row) =>
+      assignment.batchId === batch && assignment.subjectId === subject.id),
+  );
   return (
     <details className="card mb-5">
       <summary>Record class attendance</summary>
@@ -1786,6 +1795,7 @@ function AttendanceForm({
           await save({
             batchId: batch,
             date: f.get("date"),
+            ...(teacher && { subjectId: f.get("subjectId"), classNumber: Number(f.get("classNumber")) }),
             records: students.map((s) => ({
               userId: s.id,
               present: f.get(s.id) === "on",
@@ -1802,15 +1812,16 @@ function AttendanceForm({
               value={batch}
               onChange={async (e) => {
                 const id = e.target.value;
+                const current = ++request.current;
                 setBatch(id);
+                setStudents([]);
+                setError("");
+                if (!id) return;
                 try {
-                  const rows = await api(
-                    "students?batchId=" + encodeURIComponent(id),
-                  );
-                  setStudents(rows);
-                  setError("");
+                  const rows = await api("students?batchId=" + encodeURIComponent(id));
+                  if (current === request.current) setStudents(rows);
                 } catch (e) {
-                  setError((e as Error).message);
+                  if (current === request.current) setError((e as Error).message);
                 }
               }}
             >
@@ -1829,14 +1840,27 @@ function AttendanceForm({
               type="date"
               name="date"
               defaultValue={dhakaDate()}
+              max={teacher ? dhakaDate() : undefined}
               required
             />
           </label>
+          {teacher && <>
+            <label className="label">Subject
+              <select className="input" key={batch} name="subjectId" defaultValue="" required>
+                <option value="">Choose an assigned subject</option>
+                {subjects.map((subject: Row) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+              </select>
+            </label>
+            <label className="label">Class number
+              <input className="input" name="classNumber" type="number" min="1" max="999999" required />
+            </label>
+          </>}
         </div>
         {error && <p className="error">{error}</p>}
         <p className="footnote">
-          Checked = present. Unchecked = absent. Existing records for the date
-          are updated.
+          Checked = present. Unchecked = absent. {teacher
+            ? "Use the same batch, subject, date and class number to update attendance for an existing class."
+            : "Existing records for the date are updated."}
         </p>
         <div className="grid two">
           {students.map((s) => (

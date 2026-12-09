@@ -93,7 +93,7 @@ export function Shell({
             key === "attendance"
               ? role === "TEACHER"
               : !(key === "resources" && role !== "ADMIN") &&
-                !(role === "ADMIN" && key === "revision-schedules") &&
+                !(role === "ADMIN" && ["revision-schedules", "class-records", "chapters"].includes(key)) &&
                 !["settings", "notifications", "progress", "routines"].includes(key),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;

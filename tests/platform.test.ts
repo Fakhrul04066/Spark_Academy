@@ -182,6 +182,8 @@ describe("Database-backed permissions and workflows", () => {
     const f = fixtures;
     const body = {
       batchId: f.batch,
+      subjectId: f.subject,
+      classNumber: 1,
       date: dhakaDate(),
       records: [{ userId: f.student.id, present: true }],
     };
@@ -197,6 +199,11 @@ describe("Database-backed permissions and workflows", () => {
     )) as any[];
     expect(rows[0].records).toHaveLength(1);
     expect(rows[0].records[0].present).toBe(false);
+    const records = await db.teacherClassRecord.findMany({ where: { teacherId: f.teacher.id, batchId: f.batch } });
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ subjectId: f.subject, classNumber: 1, amountMinor: 0, paid: false });
+    await mutate(f.teacher, "attendance", "POST", { ...body, classNumber: 2 });
+    expect(await db.attendanceSession.count({ where: { batchId: f.batch, date: body.date } })).toBe(2);
     await expect(
       mutate(f.otherTeacher, "attendance", "POST", body),
     ).rejects.toThrow();

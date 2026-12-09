@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { QaAccessForm, QaPage } from "@/components/qa-page";
 import { db } from "@/lib/db";
 import { notFound, redirect } from "next/navigation";
@@ -29,6 +30,9 @@ export default async function Page({
   if (!navigation[key].some(([k]) => k === module) && module !== "attempt")
     notFound();
   const batchId = module === "batch-progress" ? (await searchParams).batchId : undefined;
+  if (key === "ADMIN" && module === "class-records") redirect("/admin/teacher-payments/classes");
+  const teacherPayments = key === "ADMIN" && module === "teacher-payments";
+  const showClasses = teacherPayments && section?.[1] === "classes";
   const qa = module === "questions";
   const photo = await db.user.findUnique({ where: { id: user.id }, select: { avatarKey: true, updatedAt: true } });
   return (
@@ -36,7 +40,12 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
-      {module === "batch-payments" && key === "ADMIN" ? <AdminBatchPayments batchId={section?.[1]} /> :
+      {teacherPayments && <nav aria-label="Teacher payments sections" className="flex flex-wrap gap-2 mb-5">
+        <Link className={`btn ${showClasses ? "secondary" : ""}`} href="/admin/teacher-payments" aria-current={showClasses ? undefined : "page"}>Payment summary</Link>
+        <Link className={`btn ${showClasses ? "" : "secondary"}`} href="/admin/teacher-payments/classes" aria-current={showClasses ? "page" : undefined}>Class records</Link>
+      </nav>}
+      {showClasses ? <Workspace role={key} name={user.name} module="class-records" /> :
+      module === "batch-payments" && key === "ADMIN" ? <AdminBatchPayments batchId={section?.[1]} /> :
       module === "batch-progress" && key === "ADMIN" ? <AdminBatchProgress batchId={typeof batchId === "string" ? batchId : undefined} /> :
       module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
       module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({

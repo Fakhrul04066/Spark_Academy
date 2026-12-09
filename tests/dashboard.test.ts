@@ -111,7 +111,7 @@ describe("Dashboard dates and actual academic data", () => {
       { date: "2026-12-02", status: "absent" },
     ]));
     await db.attendanceSession.update({
-      where: { batchId_date: { batchId: batches[0], date: "2026-12-01" } },
+      where: { batchId_date_sessionKey: { batchId: batches[0], date: "2026-12-01", sessionKey: "" } },
       data: { records: { create: { userId: users[1].id, present: true } } },
     });
     expect(await getData(users[1], "routines", week)).toEqual(expect.arrayContaining([

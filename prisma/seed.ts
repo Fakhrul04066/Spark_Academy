@@ -250,8 +250,9 @@ async function main() {
     dt.setUTCDate(dt.getUTCDate() - d);
     const session = await db.attendanceSession.upsert({
       where: {
-        batchId_date: {
+        batchId_date_sessionKey: {
           batchId: batch.id,
+          sessionKey: "",
           date: dt.toISOString().slice(0, 10),
         },
       },

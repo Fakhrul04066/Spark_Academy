@@ -3,6 +3,7 @@ import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import Link from "next/link";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
+import { AuthStudyPanel } from "./auth-study-panel";
 import { GoogleSignInButton } from "./google-signin-button";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
@@ -68,14 +69,13 @@ export function SignupView() {
       setBusy(false);
     }
   }
-  return <div className="spark-login spark-signup" lang="en">
+  return <div className="spark-login spark-signup auth-redesign" lang="en">
     <PublicHeader />
-    <main className="signup-main">
-      <section className="signup-art" aria-label="Ignite your learning journey"><img src="/signup-learning-journey.webp" alt="The next generation of learning. Ignite your learning journey. Focused learning, practice, and growth for lasting academic success. Physics, Chemistry, Biology, Math and Higher Math rise from an open book." width="600" height="1006"/></section>
-      <section className="signup-card" aria-labelledby="signup-title">
-        <Link href="/login" className="signup-back"><ArrowLeft size={20}/> Back to Login</Link>
-        <h1 id="signup-title">{created ? "Account created" : pending ? "Verify your email" : "Create Your Account"}</h1>
-        <p className="signup-intro">{created ? "Your email is verified. You can now log in." : pending ? `Enter the six-digit code sent to ${pending.email}. It expires in 10 minutes.` : "Register now to explore more on Spark Academy."}</p>
+    <main className="auth-layout">
+      <section className="auth-panel" aria-labelledby="signup-title">
+        <Link href="/login" className="signup-back"><ArrowLeft size={20}/> Back to login</Link>
+        <h1 id="signup-title">{created ? "Account created" : pending ? "Verify your email" : "Create your account"}</h1>
+        <p className="signup-intro">{created ? "Your email is verified. You can now log in." : pending ? `Enter the six-digit code sent to ${pending.email}. It expires in 10 minutes.` : "Use your email to create a student account."}</p>
         {error && <p className="signup-error" role="alert">{error}</p>}
         {pending && <form className="signup-fields" onSubmit={verifyCode}>
           <div className="signup-field">
@@ -101,6 +101,7 @@ export function SignupView() {
         {!pending && !created && <GoogleSignInButton disabled={busy} />}
         <p className="signup-footer"><span>Already have an account? <Link href="/login">Log in</Link></span></p>
       </section>
+      <AuthStudyPanel />
     </main>
   </div>;
 }

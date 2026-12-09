@@ -1,0 +1,192 @@
+.auth-redesign {
+  --auth-bg: #141a1d;
+  --auth-panel: #1b2327;
+  --auth-ink: #f3f6f4;
+  --auth-muted: #b1bdbc;
+  --auth-line: #3b494b;
+  --auth-accent: #b8e0c8;
+  background: var(--auth-bg);
+  color: var(--auth-ink);
+}
+
+.auth-redesign .auth-layout {
+  width: min(100% - 64px, 1064px);
+  margin: 0 auto;
+  padding: 48px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+
+.auth-redesign .auth-panel,
+.auth-redesign .auth-study-panel {
+  min-width: 0;
+  border-radius: 20px;
+  padding: clamp(24px, 4vw, 48px);
+}
+
+.auth-redesign .auth-panel {
+  background: var(--auth-panel);
+  border: 1px solid var(--auth-line);
+  align-content: center;
+}
+
+.auth-redesign .auth-panel h1 {
+  margin: 0 0 24px;
+  font-size: clamp(28px, 3.3vw, 42px);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  color: var(--auth-ink);
+}
+
+.auth-redesign .auth-panel .signup-intro {
+  margin: -12px 0 20px;
+  color: var(--auth-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.auth-redesign .auth-panel .signup-fields,
+.auth-redesign .auth-panel .login-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.auth-redesign .auth-field-label,
+.auth-redesign .auth-panel .signup-field label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--auth-ink);
+  font-size: .875rem;
+  font-weight: 500;
+}
+
+.auth-redesign .auth-panel :is(.login-input, .signup-input) {
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--auth-line);
+  border-radius: 8px;
+  background: var(--auth-bg);
+  color: var(--auth-ink);
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.auth-redesign .auth-panel :is(input, button, a):focus-visible {
+  outline: 2px solid var(--auth-accent);
+  outline-offset: 3px;
+}
+
+.auth-redesign .auth-panel .login-password button {
+  color: var(--auth-muted);
+}
+
+.auth-redesign .auth-panel :is(.login-submit, .signup-submit, .google-signin-button) {
+  min-height: 48px;
+  height: auto;
+  border-radius: 8px;
+  font-size: .95rem;
+  box-shadow: none;
+}
+
+.auth-redesign .auth-panel :is(.login-submit, .signup-submit) {
+  background: var(--auth-accent);
+  border-color: transparent;
+  color: #15241e;
+  font-weight: 600;
+}
+
+.auth-redesign .auth-panel :is(.login-submit, .signup-submit):hover:not(:disabled) {
+  background: #d2efdc;
+}
+
+.auth-redesign .auth-panel .google-signin-button {
+  background: transparent;
+  border: 1px solid var(--auth-line);
+  color: var(--auth-ink);
+}
+
+.auth-redesign .auth-panel :is(.login-register, .signup-footer, .signup-hint, .login-options, .auth-divider) {
+  color: var(--auth-muted);
+}
+
+.auth-redesign .auth-panel :is(.login-options, .login-register, .signup-footer) a,
+.auth-redesign .auth-panel .signup-back {
+  color: var(--auth-accent);
+}
+
+.auth-redesign .auth-panel .signup-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  font-size: .875rem;
+}
+
+.auth-redesign .auth-panel .login-options {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
+.auth-redesign .auth-study-panel {
+  display: grid;
+  align-content: center;
+  gap: clamp(24px, 5vw, 56px);
+  min-height: 464px;
+  background: #c5dfd0;
+  color: #233b31;
+}
+
+.auth-redesign .auth-study-heading span {
+  font-size: .875rem;
+}
+
+.auth-redesign .auth-study-heading h2 {
+  color: inherit;
+  font: 500 clamp(32px, 4.1vw, 56px)/1.05 Georgia, serif;
+  letter-spacing: -.035em;
+  max-width: 13ch;
+  margin: 12px 0 0;
+}
+
+.auth-redesign .auth-study-sheet {
+  background: #eef5ee;
+  border: 1px solid #aabbad;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.auth-redesign .auth-study-sheet-title,
+.auth-redesign .auth-study-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-redesign .auth-study-sheet-title { padding-bottom: 16px; }
+.auth-redesign .auth-study-row {
+  border-top: 1px solid #cad7cb;
+  padding: 12px 0;
+  font-size: .9rem;
+}
+.auth-redesign .auth-study-row:last-child { padding-bottom: 0; }
+.auth-redesign .auth-study-row small { color: #496557; }
+
+@media (max-width: 760px) {
+  .auth-redesign .auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100% - 32px, 480px);
+    padding: 20px 0 40px;
+  }
+
+  .auth-redesign .auth-panel { padding: 24px 20px; }
+  .auth-redesign .auth-study-panel { display: none; }
+}
+
+@media (max-width: 360px) {
+  .auth-redesign .auth-panel { padding-inline: 16px; }
+}

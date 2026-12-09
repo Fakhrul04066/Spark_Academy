@@ -3917,3 +3917,50 @@ html:has(.spark-landing) { scroll-behavior:auto!important; }
     font-size: 1.25rem !important;
   }
 }
+
+/* The app preview expands with its contents at every viewport size. */
+.spark-landing .phone-wrap { min-width: 0; padding: 12px 0; }
+.spark-landing .phone {
+  width: min(100%, 296px);
+  max-width: 100%;
+  height: auto;
+  border: 6px solid #3b494b;
+  border-radius: 28px;
+  background: #1b2327 !important;
+  box-shadow: none;
+  transform: none !important;
+}
+.spark-landing .phone .notch {
+  width: 48px;
+  height: 5px;
+  background: #52615f;
+  border-radius: 4px;
+  margin: 8px auto 0;
+}
+.spark-landing .phone .phone-content { padding: 16px; }
+.spark-landing .phone .phone-bar { margin-bottom: 12px; }
+.spark-landing .phone .phone-card {
+  margin: 0 0 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #284238 !important;
+}
+.spark-landing .phone .phone-card h4 { margin: 4px 0; }
+.spark-landing .phone .phone-tiles { gap: 8px; }
+.spark-landing .phone .phone-tiles div {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: #242e30 !important;
+}
+.spark-landing .phone .phone-tiles b { margin-top: 4px; font-size: 17px; }
+.spark-landing .phone :is(.phone-content, .phone-tiles div) { color: #f3f6f4 !important; }
+.spark-landing .phone .phone-tiles small { color: #b8c5c2 !important; }
+.spark-landing .phone .phone-progress {
+  margin-top: 12px !important;
+  padding: 10px !important;
+  background: #242e30 !important;
+  color: #f3f6f4 !important;
+}
+.spark-landing .phone .phone-progress > div { height: 44px !important; }
+.spark-landing .phone .phone-progress > div > span { background: #a6cdb7 !important; }

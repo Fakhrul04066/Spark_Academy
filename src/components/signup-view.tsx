@@ -3,6 +3,7 @@ import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
 import { AuthAccountNav } from "./auth-account-nav";
+import { AuthStudentIntro } from "./auth-student-intro";
 import { GoogleSignInButton } from "./google-signin-button";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
@@ -71,6 +72,7 @@ export function SignupView() {
   return <div className="spark-login spark-signup auth-redesign" lang="en">
     <PublicHeader />
     <main className="auth-layout">
+      <AuthStudentIntro />
       <section className="auth-panel" aria-labelledby="signup-title">
         <AuthAccountNav current="signup" />
         <div className="auth-panel-body">

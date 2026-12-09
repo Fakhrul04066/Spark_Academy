@@ -11,12 +11,39 @@
 }
 
 .auth-redesign .auth-layout {
-  width: min(100% - 32px, 480px);
+  display: grid;
+  grid-template-columns: minmax(0, 264px) minmax(0, 480px);
+  align-items: center;
+  gap: clamp(24px, 5vw, 56px);
+  width: min(100% - 48px, 800px);
   margin: 0 auto;
   padding: clamp(28px, 7vh, 80px) 0 48px;
 }
 
-.auth-redesign.spark-signup .auth-layout { width: min(100% - 32px, 600px); }
+.auth-redesign.spark-signup .auth-layout {
+  grid-template-columns: minmax(0, 264px) minmax(0, 600px);
+  width: min(100% - 48px, 920px);
+}
+
+.auth-redesign .auth-student-intro {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  padding-inline-start: 20px;
+  border-inline-start: 2px solid var(--auth-line);
+}
+
+.auth-redesign .auth-student-intro .site-wordmark {
+  width: min(100%, 180px);
+}
+
+.auth-redesign .auth-student-intro p {
+  max-width: 21ch;
+  margin: 0;
+  color: var(--auth-muted);
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
 
 .auth-redesign .auth-panel {
   background: var(--auth-panel);
@@ -131,6 +158,21 @@
   .auth-redesign .auth-signup-grid > :is(.signup-hint, .signup-submit) { grid-column: 1 / -1; }
 }
 
-@media (max-width: 560px) {
-  .auth-redesign .auth-layout { padding-top: 20px; }
+@media (max-width: 700px) {
+  .auth-redesign .auth-layout,
+  .auth-redesign.spark-signup .auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100% - 32px, 480px);
+    gap: 16px;
+    padding-top: 20px;
+  }
+
+  .auth-redesign .auth-student-intro {
+    grid-template-columns: minmax(0, 104px) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding-inline-start: 12px;
+  }
+
+  .auth-redesign .auth-student-intro p { font-size: .9rem; }
 }

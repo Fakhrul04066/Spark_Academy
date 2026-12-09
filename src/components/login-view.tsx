@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
 import { AuthAccountNav } from "./auth-account-nav";
+import { AuthStudentIntro } from "./auth-student-intro";
 import { GoogleSignInButton } from "./google-signin-button";
 import type { UseFormRegister, FieldErrors } from "react-hook-form";
 type Values = { email: string; password: string };
@@ -10,6 +11,7 @@ export function LoginView({ register, errors, submit, busy, error, showPassword,
 return <div className="spark-login auth-redesign" lang="en">
   <PublicHeader />
   <main className="auth-layout">
+    <AuthStudentIntro />
     <section className="auth-panel" aria-labelledby="login-title">
       <AuthAccountNav current="login" />
       <div className="auth-panel-body">

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dhakaDate } from "@/lib/domain";
 
-type Fee = { id: string; title: string; amountMinor: number; paidMinor: number; dueMinor: number; dueDate: string };
+type Fee = { id: string; batchId: string | null; title: string; amountMinor: number; paidMinor: number; dueMinor: number; dueDate: string };
 type Payment = { id: string; title: string; amountMinor: number; paidAt: string; method: string; reference: string | null };
 type Billing = { fees: Fee[]; payments: Payment[]; totalDueMinor: number; totalPaidMinor: number };
 const money = (minor: number) => new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", currencyDisplay: "narrowSymbol" }).format(minor / 100);
@@ -106,6 +106,7 @@ type PaymentStudent = {
   studentCode: string | null;
   email: string;
   className: string | null;
+  enrollments: { batch: { id: string; name: string } }[];
 };
 
 const searchText = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -179,7 +180,7 @@ export function BillingAdmin({ students }: { students: PaymentStudent[] }) {
       {selected ? (
         <>
           <h2>Payments for {selected.name}</h2>
-          <StudentLedger key={selected.id} studentId={selected.id} />
+          <StudentLedger key={selected.id} studentId={selected.id} batches={selected.enrollments.map(({ batch }) => batch)} />
         </>
       ) : <p className="card">Select a student to view their fees and payment history.</p>}
     </div>
@@ -195,7 +196,7 @@ function amountMinor(value: FormDataEntryValue | null) {
   return result;
 }
 
-function StudentLedger({ studentId }: { studentId: string }) {
+function StudentLedger({ studentId, batches }: { studentId: string; batches: { id: string; name: string }[] }) {
   const { data, error, loading, refresh } = useBilling(studentId);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -214,10 +215,24 @@ function StudentLedger({ studentId }: { studentId: string }) {
       await request(payment ? "fee-payments" : "fee-charges", payment ? {
         ...common, feeId: fields.get("feeId"), paidAt: new Date(fields.get("paidDate") + "T00:00:00+06:00").toISOString(),
         method: fields.get("method"), reference: fields.get("reference"),
-      } : { ...common, userId: studentId, title: fields.get("title"), dueDate: fields.get("dueDate") });
+      } : { ...common, userId: studentId, title: fields.get("title"), dueDate: fields.get("dueDate"), batchId: fields.get("batchId") || undefined });
       token.current = "";
       form.reset();
       setMessage(payment ? "Payment recorded." : "Fee added.");
+      await refresh();
+    } catch (err) { setSaveError((err as Error).message); }
+    finally { setBusy(false); }
+  }
+  const unassignedFees = data?.fees.filter((fee) => !fee.batchId) ?? [];
+  async function assignBatch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true); setSaveError(""); setMessage("");
+    try {
+      await request("fee-batch", { feeId: fields.get("feeId"), batchId: fields.get("batchId") });
+      form.reset();
+      setMessage("Fee assigned to batch.");
       await refresh();
     } catch (err) { setSaveError((err as Error).message); }
     finally { setBusy(false); }
@@ -230,6 +245,12 @@ function StudentLedger({ studentId }: { studentId: string }) {
         <form className="card" onSubmit={(e) => submit(e, false)}>
           <fieldset className="form" disabled={busy || loading || !!error}>
             <h3>Add a fee</h3>
+            <label className="label">Batch
+              <select className="input" name="batchId" defaultValue={batches.length === 1 ? batches[0].id : ""}>
+                <option value="">General fee</option>
+                {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+              </select>
+            </label>
             <label className="label">Fee description<input className="input" name="title" maxLength={200} placeholder="e.g. November tuition" required /></label>
             <label className="label">Fee amount (BDT)<input className="input" name="amount" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" required /></label>
             <label className="label">Due date<input className="input" type="date" name="dueDate" required /></label>
@@ -253,6 +274,26 @@ function StudentLedger({ studentId }: { studentId: string }) {
           </fieldset>
         </form>
       </div>
+      {!!batches.length && !!unassignedFees.length && <form className="card" onSubmit={assignBatch}>
+        <fieldset className="form" disabled={busy || loading || !!error}>
+          <h3>Assign an existing fee to a batch</h3>
+          <div className="grid two">
+            <label className="label">Existing fee
+              <select className="input" name="feeId" defaultValue="" required>
+                <option value="">Select a fee</option>
+                {unassignedFees.map((fee) => <option key={fee.id} value={fee.id}>{fee.title} · {dateLabel(fee.dueDate)} · {money(fee.amountMinor)}</option>)}
+              </select>
+            </label>
+            <label className="label">Enrolled batch
+              <select className="input" name="batchId" defaultValue="" required>
+                <option value="">Select a batch</option>
+                {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <button className="btn">Assign fee</button>
+        </fieldset>
+      </form>}
       {loading ? <p role="status">Loading payment records…</p> : error ? <p className="error" role="alert">{error} <button className="underline" onClick={refresh}>Retry</button></p> : data && <BillingSummary data={data} />}
     </>
   );

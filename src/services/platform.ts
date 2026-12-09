@@ -4,7 +4,7 @@ import { checkQaStaffAccess, createQaQuestion } from "./qa-access";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { BLOOD_GROUPS } from "@/lib/profile";
-import { readBilling, recordFee, recordPayment } from "./billing";
+import { assignFeeBatch, readBilling, recordFee, recordPayment } from "./billing";
 import { readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
 import { hash } from "bcryptjs";
 import { db } from "@/lib/db";
@@ -821,6 +821,7 @@ export async function mutate(
     "teacher-payments": ["PATCH"],
     "class-records": ["POST", "PATCH"],
     "fee-charges": ["POST"],
+    "fee-batch": ["POST"],
     "fee-payments": ["POST"],
     profile: ["PATCH"],
     students: ["POST", "PATCH"],
@@ -885,6 +886,7 @@ export async function mutate(
     });
     return { id: saved.id, saved: true };
   }
+  if (resource === "fee-batch") return assignFeeBatch(u, body);
   if (resource === "fee-charges") return recordFee(u, body);
   if (resource === "fee-payments") return recordPayment(u, body);
   if (resource === "profile") {

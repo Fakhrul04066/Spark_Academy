@@ -10,7 +10,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 }, "Invalid date");
 const feeInput = z.object({
   requestId: z.uuid(), userId: z.string().min(1), title: z.string().trim().min(1).max(200),
-  amountMinor: amount, dueDate: day,
+  amountMinor: amount, dueDate: day, batchId: z.string().min(1).optional(),
 }).strict();
 const paymentInput = z.object({
   requestId: z.uuid(), feeId: z.string().min(1), amountMinor: amount,
@@ -50,12 +50,40 @@ export async function recordFee(actor: Actor, body: unknown) {
   const student = await db.user.findFirst({ where: { id: data.userId, role: "STUDENT" }, select: { id: true } });
   check(student, 404, "Student not found");
   return db.$transaction(async (tx) => {
+    const previous = await tx.studentFee.findUnique({ where: { requestId: data.requestId } });
+    if (data.batchId && !previous) {
+      const enrollment = await tx.enrollment.findUnique({
+        where: { userId_batchId: { userId: data.userId, batchId: data.batchId } },
+      });
+      check(enrollment, 400, "Select an enrolled batch for this student");
+    }
     // Upsert and compare makes a network retry safe, without changing an existing fee.
     const fee = await tx.studentFee.upsert({ where: { requestId: data.requestId }, create: data, update: {} });
-    check(fee.userId === data.userId && fee.title === data.title && fee.amountMinor === data.amountMinor && fee.dueDate === data.dueDate,
+    check(fee.userId === data.userId && fee.title === data.title && fee.amountMinor === data.amountMinor && fee.dueDate === data.dueDate && (!data.batchId || fee.batchId === data.batchId),
       409, "This request was already used for a different fee");
     await tx.auditLog.create({ data: { actorId: actor.id, action: "billing.fee.record", resource: fee.id } });
     return { id: fee.id };
+  });
+}
+
+export async function assignFeeBatch(actor: Actor, body: unknown) {
+  check(actor.role === "ADMIN");
+  const { feeId, batchId } = z.object({ feeId: z.string().min(1), batchId: z.string().min(1) }).strict().parse(body);
+  return db.$transaction(async (tx) => {
+    const fee = await tx.studentFee.findUnique({ where: { id: feeId }, select: { userId: true, batchId: true } });
+    check(fee, 404, "Fee not found");
+    if (fee.batchId === batchId) return { id: feeId };
+    check(!fee.batchId, 409, "This fee already belongs to a batch");
+    const enrollment = await tx.enrollment.findUnique({ where: { userId_batchId: { userId: fee.userId, batchId } } });
+    check(enrollment, 400, "Select an enrolled batch for this student");
+    const updated = await tx.studentFee.updateMany({ where: { id: feeId, batchId: null }, data: { batchId } });
+    if (!updated.count) {
+      const current = await tx.studentFee.findUnique({ where: { id: feeId }, select: { batchId: true } });
+      check(current?.batchId === batchId, 409, "This fee already belongs to a batch");
+    } else {
+      await tx.auditLog.create({ data: { actorId: actor.id, action: "billing.fee.assign-batch", resource: feeId } });
+    }
+    return { id: feeId };
   });
 }
 

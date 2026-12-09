@@ -104,6 +104,8 @@ model StudentFee {
   id          String       @id @default(cuid())
   requestId   String       @unique
   userId      String
+  batchId     String?
+  batch       Batch?       @relation(fields: [batchId], references: [id], onDelete: SetNull)
   title       String
   amountMinor Int
   dueDate     String
@@ -112,6 +114,7 @@ model StudentFee {
   payments    FeePayment[]
 
   @@index([userId, dueDate])
+  @@index([batchId])
 }
 
 model FeePayment {
@@ -137,6 +140,7 @@ model Batch {
   updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
   qaAccess    QaAccess[]
   enrollments Enrollment[]
+  studentFees StudentFee[]
   assignments TeacherAssignment[]
   lessons     Lesson[]
   exams       Exam[]

@@ -21,6 +21,7 @@ export const navigation = {
     ["batches", "My classes"],
     ["attendance", "Class attendance"],
     ["teacher-payments", "Payments"],
+    ["batch-payments", "Batch payments"],
     ["lessons", "Spark Hub"],
     ["exams", "Exam management"],
     ["results", "Student performance"],

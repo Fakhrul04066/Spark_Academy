@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 
@@ -49,7 +50,16 @@ export async function AdminBatchPayments({ batchId }: { batchId?: string }) {
                 const charged = batch.studentFees.reduce((sum, fee) => sum + fee.amountMinor, 0);
                 const paid = batch.studentFees.flatMap((fee) => fee.payments).reduce((sum, payment) => sum + payment.amountMinor, 0);
                 return <tr key={batch.id}>
-                  <th scope="row">{selected ? batch.name : <Link className="underline" href={path + "/" + encodeURIComponent(batch.id)}>{batch.name}</Link>}</th>
+                  <th scope="row">
+                    <span className="block">{batch.name}</span>
+                    {!selected && <Link
+                      className="btn secondary small mt-2 normal-case tracking-normal whitespace-nowrap"
+                      href={path + "/" + encodeURIComponent(batch.id)}
+                      aria-label={`View payments for ${batch.name}`}
+                    >
+                      View payments <ArrowRight size={15} aria-hidden="true" />
+                    </Link>}
+                  </th>
                   <td>{money.format(paid / 100)}</td><td>{money.format((charged - paid) / 100)}</td>
                 </tr>;
               })}</tbody>

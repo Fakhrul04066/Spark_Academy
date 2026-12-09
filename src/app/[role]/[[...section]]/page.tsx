@@ -6,7 +6,7 @@ import { navigation } from "@/lib/navigation";
 import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
 import { BillingAdmin } from "@/components/billing";
-import { TeacherBatchPayments } from "@/components/teacher-batch-payments";
+import { AdminBatchPayments } from "@/components/admin-batch-payments";
 import { TeacherPayments } from "@/components/teacher-payments";
 import { AdminBatchProgress } from "@/components/admin-batch-progress";
 import { GuardianAdmin } from "@/components/guardian-admin";
@@ -36,7 +36,7 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
-      {module === "batch-payments" && key === "TEACHER" ? <TeacherBatchPayments teacherId={user.id} batchId={section?.[1]} /> :
+      {module === "batch-payments" && key === "ADMIN" ? <AdminBatchPayments batchId={section?.[1]} /> :
       module === "batch-progress" && key === "ADMIN" ? <AdminBatchProgress batchId={typeof batchId === "string" ? batchId : undefined} /> :
       module === "guardian-access" && key === "ADMIN" ? <GuardianAdmin query={await searchParams} /> :
       module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({

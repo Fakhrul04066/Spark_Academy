@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 
-const path = "/teacher/batch-payments";
+const path = "/admin/batch-payments";
 const money = new Intl.NumberFormat("en-BD", {
   style: "currency", currency: "BDT", currencyDisplay: "narrowSymbol",
 });
@@ -10,9 +10,9 @@ const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka",
 });
 
-export async function TeacherBatchPayments({ teacherId, batchId }: { teacherId: string; batchId?: string }) {
+export async function AdminBatchPayments({ batchId }: { batchId?: string }) {
   const batches = await db.batch.findMany({
-    where: { assignments: { some: { userId: teacherId } }, ...(batchId ? { id: batchId } : {}) },
+    where: { id: batchId },
     orderBy: { name: "asc" },
     select: {
       id: true,
@@ -55,7 +55,7 @@ export async function TeacherBatchPayments({ teacherId, batchId }: { teacherId: 
               })}</tbody>
             </table>
           </div>
-        ) : <p>No batches are assigned to you.</p>}
+        ) : <p>No batches yet.</p>}
       </section>
       {selected && <section className="card stack" aria-labelledby="batch-student-payments">
         <h2 id="batch-student-payments">Student payments</h2>

@@ -2,15 +2,17 @@
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
-import { AuthStudyPanel } from "./auth-study-panel";
+import { AuthAccountNav } from "./auth-account-nav";
 import { GoogleSignInButton } from "./google-signin-button";
 import type { UseFormRegister, FieldErrors } from "react-hook-form";
 type Values = { email: string; password: string };
 export function LoginView({ register, errors, submit, busy, error, showPassword, toggle }: { register: UseFormRegister<Values>; errors: FieldErrors<Values>; submit: React.FormEventHandler<HTMLFormElement>; busy: boolean; error: string; showPassword: boolean; toggle: () => void }) {
-return <div className="spark-login auth-redesign auth-redesign-login" lang="en">
+return <div className="spark-login auth-redesign" lang="en">
   <PublicHeader />
   <main className="auth-layout">
     <section className="auth-panel" aria-labelledby="login-title">
+      <AuthAccountNav current="login" />
+      <div className="auth-panel-body">
       <h1 id="login-title">Log in to Spark Academy</h1>
       {error && <div role="alert" className="error">{error}</div>}
       <form className="login-fields" onSubmit={submit} noValidate>
@@ -20,9 +22,8 @@ return <div className="spark-login auth-redesign auth-redesign-login" lang="en">
         <button type="submit" className="login-submit" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
       </form>
       <GoogleSignInButton disabled={busy} />
-      <p className="login-register">Don’t have an account? <Link href="/signup">Register now</Link></p>
+      </div>
     </section>
-    <AuthStudyPanel />
   </main>
 </div>;
 }

@@ -1,9 +1,8 @@
 "use client";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
-import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { PublicHeader } from "./public-header";
-import { AuthStudyPanel } from "./auth-study-panel";
+import { AuthAccountNav } from "./auth-account-nav";
 import { GoogleSignInButton } from "./google-signin-button";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
@@ -73,7 +72,8 @@ export function SignupView() {
     <PublicHeader />
     <main className="auth-layout">
       <section className="auth-panel" aria-labelledby="signup-title">
-        <Link href="/login" className="signup-back"><ArrowLeft size={20}/> Back to login</Link>
+        <AuthAccountNav current="signup" />
+        <div className="auth-panel-body">
         <h1 id="signup-title">{created ? "Account created" : pending ? "Verify your email" : "Create your account"}</h1>
         <p className="signup-intro">{created ? "Your email is verified. You can now log in." : pending ? `Enter the six-digit code sent to ${pending.email}. It expires in 10 minutes.` : "Use your email to create a student account."}</p>
         {error && <p className="signup-error" role="alert">{error}</p>}
@@ -86,7 +86,7 @@ export function SignupView() {
           <button type="button" disabled={busy} onClick={() => void sendCode(pending)}>Resend code</button>
           <button type="button" disabled={busy} onClick={() => { setPending(null); setError(""); }}>Change email</button>
         </form>}
-        {!pending && !created && <form className="signup-fields" onSubmit={handleSubmit(sendCode)} noValidate>
+        {!pending && !created && <form className="signup-fields auth-signup-grid" onSubmit={handleSubmit(sendCode)} noValidate>
           {([{key:"name",label:"Full Name",placeholder:"Enter your full name",type:"text",autoComplete:"name"},{key:"email",label:"Email Address",placeholder:"Enter your email address",type:"email",autoComplete:"email"},{key:"phone",label:"Mobile Number",placeholder:"Enter your mobile number",type:"tel",autoComplete:"tel"},{key:"password",label:"Password",placeholder:"Create a password",type:showPassword ? "text" : "password",autoComplete:"new-password"}] as const).map(field=><div className="signup-field" key={field.key}>
             <label htmlFor={`signup-${field.key}`}>{field.label}</label>
             <div className={field.key === "password" ? "login-password" : undefined}>
@@ -99,9 +99,8 @@ export function SignupView() {
           <button className="signup-submit" disabled={busy}>{busy ? "Sending code…" : "Send verification code"}</button>
         </form>}
         {!pending && !created && <GoogleSignInButton disabled={busy} />}
-        <p className="signup-footer"><span>Already have an account? <Link href="/login">Log in</Link></span></p>
+        </div>
       </section>
-      <AuthStudyPanel />
     </main>
   </div>;
 }

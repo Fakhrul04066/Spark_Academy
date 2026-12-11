@@ -15,10 +15,12 @@ export function ImageAttachment({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <div className="audio-box stack">
-      <label className="label">
-        Attach an image (optional)
+    <div className="image-attachment stack">
+      <p className="image-attachment-title">Question image (optional)</p>
+      <label className="image-attachment-picker">
+        <span className="btn secondary small">{id ? "Choose another image" : "Choose image"}</span>
         <input
+          className="sr-only"
           type="file"
           accept="image/png,image/jpeg,image/webp"
           disabled={busy}

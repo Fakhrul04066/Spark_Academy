@@ -2200,3 +2200,30 @@ body {
 .revision-date-fields > button { justify-self: start; }
 .revision-date-field { display: flex; align-items: end; gap: 8px; }
 .revision-date-field > label { flex: 1; min-width: 0; }
+
+.image-attachment {
+  padding: 16px;
+  border: 1px dashed var(--site-control-border);
+  border-radius: 12px;
+  background: var(--site-surface-raised);
+  color: var(--site-text);
+  gap: 10px;
+}
+
+.image-attachment-title {
+  color: var(--site-text);
+  font-weight: 600;
+}
+
+.image-attachment .footnote { color: var(--site-muted); }
+
+.image-attachment-picker {
+  position: relative;
+  justify-self: start;
+  cursor: pointer;
+}
+
+.image-attachment-picker:focus-within > span {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 3px;
+}

@@ -1613,6 +1613,7 @@ function Profile({
 }) {
   const [image, setImage] = useState(data.hasAvatar ? "/api/avatar" : ""),
     [uploadStatus, setUploadStatus] = useState("");
+  const [uploading, setUploading] = useState(false);
   const accountDetails = isTeacher
     ? [
         ["Teacher ID", data.teacherCode || "Unassigned"],
@@ -1666,11 +1667,14 @@ function Profile({
               className="input"
               type="file"
               accept="image/png,image/jpeg,image/webp"
+              disabled={uploading}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
+                e.target.value = "";
                 if (!file) return;
                 const form = new FormData();
                 form.append("image", file);
+                setUploading(true);
                 setUploadStatus("Uploading…");
                 try {
                   const res = await fetch("/api/avatar", {
@@ -1679,12 +1683,14 @@ function Profile({
                   });
                   const result = await res.json();
                   if (!res.ok) throw new Error(result.error);
-                  const avatar = "/api/avatar?t=" + Date.now();
+                  const avatar = result.data.avatar;
                   setImage(avatar);
                   window.dispatchEvent(new CustomEvent("profile-updated", { detail: { avatar } }));
                   setUploadStatus("Photo saved.");
                 } catch (e) {
                   setUploadStatus((e as Error).message);
+                } finally {
+                  setUploading(false);
                 }
               }}
             />

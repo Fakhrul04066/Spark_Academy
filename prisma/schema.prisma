@@ -62,6 +62,7 @@ model User {
   school           String?
   bloodGroup       String?
   avatarKey        String?
+  profilePhoto     ProfilePhoto?
   studentCode      String?             @unique
   teacherCode      String?             @unique
   className        String?
@@ -99,6 +100,14 @@ model GuardianCredential {
   version           Int      @default(0)
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
   student           User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model ProfilePhoto {
+  userId    String   @id
+  mime      String
+  bytes     Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model StudentFee {

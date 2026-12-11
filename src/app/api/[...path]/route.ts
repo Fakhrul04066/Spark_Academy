@@ -28,7 +28,7 @@ import {
   attemptAction,
   readAttempt,
 } from "@/services/platform";
-function isQuestionImage(bytes: Buffer, mime: string) {
+function isSupportedImage(bytes: Buffer, mime: string) {
   return (mime === "image/png" && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
     (mime === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216) ||
     (mime === "image/webp" && bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP");
@@ -157,7 +157,7 @@ async function handler(req: Request, ctx: Context) {
         const file = (await req.formData()).get("image");
         check(file instanceof File && file.size > 0 && file.size <= 2 * 1024 * 1024, 400, "Choose an image up to 2 MB");
         const bytes = Buffer.from(await file.arrayBuffer());
-        check(isQuestionImage(bytes, file.type), 400, "Use a valid PNG, JPEG or WebP image");
+        check(isSupportedImage(bytes, file.type), 400, "Use a valid PNG, JPEG or WebP image");
         const image = await db.examQuestionImage.create({
           data: { ownerId: u.id, mime: file.type, bytes: new Uint8Array(bytes) },
           select: { id: true },
@@ -200,7 +200,7 @@ async function handler(req: Request, ctx: Context) {
         );
         const bytes = Buffer.from(await f.arrayBuffer());
         check(
-          isQuestionImage(bytes, f.type),
+          isSupportedImage(bytes, f.type),
           400,
           "Use a valid PNG, JPEG or WebP image",
         );
@@ -247,27 +247,30 @@ async function handler(req: Request, ctx: Context) {
           "Profile image must be under 2 MB",
         );
         const bytes = Buffer.from(await f.arrayBuffer());
-        check(
-          (f.type === "image/png" &&
-            bytes
-              .subarray(0, 8)
-              .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
-            (f.type === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216) ||
-            (f.type === "image/webp" &&
-              bytes.subarray(0, 4).toString() === "RIFF" &&
-              bytes.subarray(8, 12).toString() === "WEBP"),
-          400,
-          "Use a valid PNG, JPEG or WebP image",
-        );
-        const key = await uploadAvatar(bytes, f.type);
-        await db.user.update({ where: { id: u.id }, data: { avatarKey: key } });
-        return Response.json({ data: { saved: true } }, { status: 201 });
+        check(isSupportedImage(bytes, f.type), 400, "Use a valid PNG, JPEG or WebP image");
+        const image = { mime: f.type, bytes: new Uint8Array(bytes) };
+        const photo = await db.profilePhoto.upsert({
+          where: { userId: u.id },
+          create: { userId: u.id, ...image },
+          update: image,
+          select: { updatedAt: true },
+        });
+        return Response.json({ data: { saved: true, avatar: "/api/avatar?v=" + photo.updatedAt.getTime() } }, { status: 201 });
       }
       check(req.method === "GET", 405, "Unsupported image operation");
       const user = await db.user.findUniqueOrThrow({
         where: { id: u.id },
-        select: { avatarKey: true },
+        select: { avatarKey: true, profilePhoto: { select: { mime: true, bytes: true } } },
       });
+      if (user.profilePhoto) {
+        return new Response(new Uint8Array(user.profilePhoto.bytes), {
+          headers: {
+            "Content-Type": user.profilePhoto.mime,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
       check(user.avatarKey, 404, "No profile photo uploaded");
       const local = await localAvatar(user.avatarKey);
       if (local)

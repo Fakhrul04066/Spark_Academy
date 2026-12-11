@@ -245,18 +245,20 @@ export async function getData(
           emailReminders: true,
           role: true,
           avatarKey: true,
+          profilePhoto: { select: { userId: true } },
           enrollments: { include: { batch: true } },
         },
       });
       if (!profile) return null;
-      const { avatarKey, ...safe } = profile;
-      if (u.role !== "TEACHER") return { ...safe, hasAvatar: !!avatarKey };
+      const { avatarKey, profilePhoto, ...safe } = profile;
+      const hasAvatar = !!(profilePhoto || avatarKey);
+      if (u.role !== "TEACHER") return { ...safe, hasAvatar };
       const subjects = await db.subject.findMany({
         where: { assignments: { some: { userId: u.id } } },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       });
-      return { ...safe, hasAvatar: !!avatarKey, subjects };
+      return { ...safe, hasAvatar, subjects };
     }
     case "students":
     case "teachers": {

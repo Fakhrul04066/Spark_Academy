@@ -34,9 +34,13 @@ export default async function Page({
   const teacherPayments = key === "ADMIN" && module === "teacher-payments";
   const showClasses = teacherPayments && section?.[1] === "classes";
   const qa = module === "questions";
-  const photo = await db.user.findUnique({ where: { id: user.id }, select: { avatarKey: true, updatedAt: true } });
+  const photo = await db.user.findUnique({
+    where: { id: user.id },
+    select: { avatarKey: true, updatedAt: true, profilePhoto: { select: { updatedAt: true } } },
+  });
+  const photoVersion = photo?.profilePhoto?.updatedAt ?? (photo?.avatarKey ? photo.updatedAt : undefined);
   return (
-    <Shell role={key} name={user.name} initialAvatar={photo?.avatarKey ? "/api/avatar?v=" + photo.updatedAt.getTime() : undefined}>
+    <Shell role={key} name={user.name} initialAvatar={photoVersion ? "/api/avatar?v=" + photoVersion.getTime() : undefined}>
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}

@@ -143,7 +143,7 @@ export function Shell({
           </div>
           <div className="topbar-actions">
             <Link className="avatar" href={guardian ? "#student-profile" : `${base}/${role === "ADMIN" ? "settings" : "profile"}`} aria-label={guardian ? "Student profile" : "My profile"}>
-              {avatar ? <img src={avatar} alt="Your profile photo" onError={() => setAvatar("")} /> : displayName.slice(0, 1)}
+              {avatar ? <img src={avatar} alt="Your profile photo" onError={() => setAvatar((current) => current === avatar ? "" : current)} /> : displayName.slice(0, 1)}
             </Link>
             <div className="user-name">
               <strong className="text-xs">{displayName}</strong>

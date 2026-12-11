@@ -1614,6 +1614,7 @@ function Profile({
   const [image, setImage] = useState(data.hasAvatar ? "/api/avatar" : ""),
     [uploadStatus, setUploadStatus] = useState("");
   const [uploading, setUploading] = useState(false);
+  const isStudent = data.role === "STUDENT";
   const accountDetails = isTeacher
     ? [
         ["Teacher ID", data.teacherCode || "Unassigned"],
@@ -1626,7 +1627,7 @@ function Profile({
           }).format(new Date(data.createdAt)),
         ],
       ]
-    : [
+    : isStudent ? [
         ["Email", data.email],
         ["Student ID", data.studentCode],
         ["Class", data.className],
@@ -1635,6 +1636,9 @@ function Profile({
         ["Guardian", data.guardianName],
         ["Guardian contact", data.guardianContact],
         ["Admission", when(data.createdAt)],
+      ] : [
+        ["Email", data.email],
+        ["Role", data.role],
       ];
   return (
     <div className="grid two profile-details">
@@ -1741,7 +1745,7 @@ function Profile({
         <button className="btn">Save profile</button>
       </form>
       <div className="card stack">
-        <h3>{isTeacher ? "Account details" : "Account & academic details"}</h3>
+        <h3>{isStudent ? "Account & academic details" : "Account details"}</h3>
         {accountDetails.map(([k, v]) => (
           <div className="row" key={k}>
             <span className="muted">{k}</span>
@@ -1762,14 +1766,14 @@ function Profile({
             )}
           </section>
         )}
-        <p className="footnote">
+        {(isStudent || isTeacher) && <p className="footnote">
           Academic fields are managed by your administrator.
-        </p>
+        </p>}
         <Link className="btn secondary" href="/forgot-password">
           Reset password securely
         </Link>
       </div>
-      {data.role === "STUDENT" && <StudentBilling />}
+      {isStudent && <StudentBilling />}
     </div>
   );
 }

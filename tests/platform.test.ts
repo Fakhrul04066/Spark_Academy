@@ -426,6 +426,9 @@ describe("Database-backed permissions and workflows", () => {
   });
   it("creates, resumes, autosaves and grades an exam without leaking answer keys", async () => {
     const f = fixtures;
+    const image = await db.examQuestionImage.create({
+      data: { ownerId: f.teacher.id, mime: "image/png", bytes: Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]) },
+    });
     const exam = await mutate(f.teacher, "exams", "POST", {
       title: "Test exam",
       chapterId: f.chapter,
@@ -442,6 +445,7 @@ describe("Database-backed permissions and workflows", () => {
           marks: 2,
           options: ["Newton", "Watt", "Joule", "Volt"],
           correctOption: 0,
+          imageId: image.id,
         },
       ],
     });
@@ -450,6 +454,7 @@ describe("Database-backed permissions and workflows", () => {
     const resumed = await attemptAction(f.student, "start", { examId: f.exam });
     expect(resumed.id).toBe(attempt.id);
     const a = await readAttempt(f.student, attempt.id!);
+    expect(a.questions[0]).toMatchObject({ imageId: image.id });
     expect(a.questions[0]).not.toHaveProperty("correctOption");
     await expect(readAttempt(f.otherStudent, attempt.id!)).rejects.toThrow();
     await attemptAction(f.student, "save", {

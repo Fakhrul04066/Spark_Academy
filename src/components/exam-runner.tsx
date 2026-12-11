@@ -5,6 +5,7 @@ type Question = {
   id: string;
   text: string;
   marks: number;
+  imageId?: string | null;
   correctOption?: number;
   options: { text: string; order: number }[];
 };
@@ -163,6 +164,7 @@ export function ExamRunner({ id }: { id: string }) {
             {attempt.questions.map((q) => (
               <div className="card" key={q.id}>
                 <strong>{q.text}</strong>
+                {q.imageId && <img className="doubt-image my-3" src={"/api/exam-question-images/" + encodeURIComponent(q.imageId)} alt="Question illustration" />}
                 <p className="mt-2">
                   Correct answer:{" "}
                   {q.options.find((o) => o.order === q.correctOption)?.text}
@@ -216,6 +218,7 @@ export function ExamRunner({ id }: { id: string }) {
           <span className="footnote">{q.marks} marks</span>
         </div>
         <h3>{q.text}</h3>
+        {q.imageId && <img className="doubt-image" src={"/api/exam-question-images/" + encodeURIComponent(q.imageId)} alt="Question illustration" />}
         {q.options.map((o) => (
           <label className="check-option" key={o.order}>
             <input

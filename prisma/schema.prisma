@@ -45,6 +45,7 @@ model QaBookmark {
 }
 
 model User {
+  examQuestionImages ExamQuestionImage[]
   qaDiscussionComments QaDiscussionComment[]
   qaThreadFollowUps QaThreadFollowUp[]
   qaSignals QaQuestionSignal[]
@@ -259,9 +260,20 @@ model ExamQuestion {
   marks         Float            @default(1)
   order         Int
   correctOption Int
+  imageId       String?          @unique
+  image         ExamQuestionImage? @relation(fields: [imageId], references: [id], onDelete: SetNull)
   exam          Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
   options       QuestionOption[]
   answers       StudentAnswer[]
+}
+
+model ExamQuestionImage {
+  id        String        @id @default(cuid())
+  ownerId   String
+  mime      String
+  bytes     Bytes
+  owner     User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  question  ExamQuestion?
 }
 
 model QuestionOption {

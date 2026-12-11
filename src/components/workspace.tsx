@@ -412,6 +412,7 @@ export function Workspace({
       {showForm &&
         (module === "exams" ? (
           <ExamEditor
+            key={editing?.id ?? "new-exam"}
             catalog={catalog}
             value={editing}
             onSave={async (body) => {
@@ -1887,24 +1888,30 @@ function ExamEditor({
   value: Row | null;
   onSave: (body: Row) => Promise<void>;
 }) {
-  const [questions, setQuestions] = useState<
-      {
-        text: string;
-        marks: number;
-        options: string[];
-        correctOption: number;
-      }[]
-    >(
-      value?.questions || [
-        { text: "", marks: 1, options: ["", "", "", ""], correctOption: 0 },
+  type QuestionDraft = {
+    text: string;
+    marks: number;
+    options: string[];
+    correctOption: number;
+    imageId?: string | null;
+    editorKey: number;
+  };
+  const [questions, setQuestions] = useState<QuestionDraft[]>(
+      () => (value?.questions as Omit<QuestionDraft, "editorKey">[] | undefined)?.map(
+        (question, editorKey) => ({ ...question, editorKey }),
+      ) ?? [
+        { text: "", marks: 1, options: ["", "", "", ""], correctOption: 0, editorKey: 0 },
       ],
     ),
     [busy, setBusy] = useState(false);
+  const nextQuestionKey = useRef(questions.length);
+  const [uploads, setUploads] = useState(0);
   return (
     <form
       className="card form mb-6"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (busy || uploads) return;
         const f = new FormData(e.currentTarget);
         setBusy(true);
         try {
@@ -1919,7 +1926,7 @@ function ExamEditor({
             endsAt: new Date(String(f.get("endsAt"))).toISOString(),
             releaseAt: new Date(String(f.get("releaseAt"))).toISOString(),
             published: f.get("published") === "on",
-            questions,
+            questions: questions.map(({ editorKey: _editorKey, ...question }) => question),
           });
         } finally {
           setBusy(false);
@@ -2021,13 +2028,14 @@ function ExamEditor({
         ))}
       </div>
       {questions.map((q, i) => (
-        <div className="card form" key={i}>
+        <div className="card form" key={q.editorKey}>
           <div className="row">
             <h4>Question {i + 1}</h4>
             {questions.length > 1 && (
               <button
                 type="button"
                 className="btn danger small"
+                disabled={busy || uploads > 0}
                 onClick={() =>
                   setQuestions((list) => list.filter((_, n) => n !== i))
                 }
@@ -2048,6 +2056,14 @@ function ExamEditor({
                 ),
               )
             }
+          />
+          <ImageAttachment
+            endpoint="/api/exam-question-images"
+            initialId={q.imageId ?? undefined}
+            onUploaded={(imageId) => setQuestions((list) => list.map((question) =>
+              question.editorKey === q.editorKey ? { ...question, imageId: imageId || null } : question,
+            ))}
+            onBusyChange={(uploading) => setUploads((count) => count + (uploading ? 1 : -1))}
           />
           <div className="grid two">
             {q.options.map((opt, j) => (
@@ -2124,7 +2140,8 @@ function ExamEditor({
         <button
           type="button"
           className="btn secondary small"
-          onClick={() =>
+          onClick={() => {
+            const editorKey = nextQuestionKey.current++;
             setQuestions((list) => [
               ...list,
               {
@@ -2132,9 +2149,10 @@ function ExamEditor({
                 marks: 1,
                 options: ["", "", "", ""],
                 correctOption: 0,
+                editorKey,
               },
-            ])
-          }
+            ]);
+          }}
         >
           Add question
         </button>
@@ -2147,7 +2165,7 @@ function ExamEditor({
           Publish immediately
         </label>
       </div>
-      <button className="btn justify-self-start" disabled={busy}>
+      <button className="btn justify-self-start" disabled={busy || uploads > 0}>
         {busy ? "Saving…" : "Save examination"}
       </button>
     </form>

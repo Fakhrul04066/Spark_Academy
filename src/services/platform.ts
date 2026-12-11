@@ -1652,6 +1652,7 @@ const examSchema = z
         z
           .object({
             text: str,
+            imageId: id.nullish(),
             marks: z.number().positive().max(100),
             options: z.array(str).min(4).max(8),
             correctOption: z.number().int().min(0).max(7),
@@ -1726,6 +1727,17 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
   const { id: examId, questions, ...data } = d;
   const exam = await db.$transaction(
     async (tx) => {
+      const imageIds = questions.flatMap(({ imageId }) => imageId ? [imageId] : []);
+      check(new Set(imageIds).size === imageIds.length, 400, "Upload a separate image for each question");
+      if (imageIds.length) {
+        const images = await tx.examQuestionImage.findMany({
+          where: { id: { in: imageIds } },
+          select: { ownerId: true, question: { select: { examId: true } } },
+        });
+        check(images.length === imageIds.length && images.every((image) =>
+          image.question ? image.question.examId === examId : image.ownerId === u.id
+        ), 400, "One or more question images are unavailable");
+      }
       if (examId) {
         check(
           !(await tx.examAttempt.count({ where: { examId } })),
@@ -1736,6 +1748,7 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
       }
       const qs = questions.map((q, i) => ({
         text: q.text,
+        imageId: q.imageId ?? null,
         marks: q.marks,
         correctOption: q.correctOption,
         order: i,
@@ -1921,6 +1934,7 @@ export async function readAttempt(u: Actor, attemptId: string) {
     questions: a.exam.questions.map((q) => ({
       id: q.id,
       text: q.text,
+      imageId: q.imageId,
       marks: q.marks,
       options: q.options.map((o) => ({ text: o.text, order: o.order })),
       ...(released ? { correctOption: q.correctOption } : {}),

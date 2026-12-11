@@ -3,11 +3,15 @@ import { useState } from "react";
 export function ImageAttachment({
   onUploaded,
   onBusyChange,
+  initialId = "",
+  endpoint = "/api/question-images",
 }: {
   onUploaded: (id: string) => void;
   onBusyChange?: (busy: boolean) => void;
+  initialId?: string;
+  endpoint?: string;
 }) {
-  const [id, setId] = useState("");
+  const [id, setId] = useState(initialId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -32,7 +36,7 @@ export function ImageAttachment({
             try {
               const form = new FormData();
               form.append("image", file);
-              const response = await fetch("/api/question-images", {
+              const response = await fetch(endpoint, {
                 method: "POST",
                 body: form,
               });
@@ -50,15 +54,15 @@ export function ImageAttachment({
         />
       </label>
       <p className="footnote">
-        PNG, JPEG or WebP · max 2 MB · Avoid names or personal details in the
-        image.
+        PNG, JPEG or WebP · max 2 MB
+        {endpoint === "/api/question-images" && " · Avoid names or personal details in the image."}
       </p>
       {busy && <p role="status">Uploading image…</p>}
       {id && (
         <>
           <img
             className="doubt-image"
-            src={"/api/question-images/" + id}
+            src={endpoint + "/" + encodeURIComponent(id)}
             alt="Image attachment preview"
           />
           <button

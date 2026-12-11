@@ -28,6 +28,12 @@ import {
   attemptAction,
   readAttempt,
 } from "@/services/platform";
+function isQuestionImage(bytes: Buffer, mime: string) {
+  return (mime === "image/png" && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+    (mime === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216) ||
+    (mime === "image/webp" && bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP");
+}
+
 export const runtime = "nodejs";
 type Context = { params: Promise<{ path: string[] }> };
 async function handler(req: Request, ctx: Context) {
@@ -144,6 +150,44 @@ async function handler(req: Request, ctx: Context) {
       else await manageQaAccess(u, body);
       return Response.json({ data: { saved: true } });
     }
+    if (resource === "exam-question-images") {
+      const headers = { "Cache-Control": "private, no-store" };
+      if (req.method === "POST" && !path[1]) {
+        check(u.role === "TEACHER" || u.role === "ADMIN");
+        const file = (await req.formData()).get("image");
+        check(file instanceof File && file.size > 0 && file.size <= 2 * 1024 * 1024, 400, "Choose an image up to 2 MB");
+        const bytes = Buffer.from(await file.arrayBuffer());
+        check(isQuestionImage(bytes, file.type), 400, "Use a valid PNG, JPEG or WebP image");
+        const image = await db.examQuestionImage.create({
+          data: { ownerId: u.id, mime: file.type, bytes: new Uint8Array(bytes) },
+          select: { id: true },
+        });
+        return Response.json({ data: image }, { headers, status: 201 });
+      }
+      check(req.method === "GET" && path[1], 405, "Unsupported image operation");
+      const image = await db.examQuestionImage.findUniqueOrThrow({
+        where: { id: path[1] },
+        select: {
+          ownerId: true,
+          question: { select: { exam: { select: { id: true, batchId: true, chapter: { select: { subjectId: true } } } } } },
+        },
+      });
+      const exam = image.question?.exam;
+      if (u.role === "STUDENT") {
+        check(exam);
+        await academicAccess(u, exam.batchId);
+        check(await db.examAttempt.findFirst({ where: { examId: exam.id, userId: u.id }, select: { id: true } }));
+      } else if (u.role === "TEACHER" && (exam || image.ownerId !== u.id)) {
+        check(exam);
+        await academicAccess(u, exam.batchId, exam.chapter.subjectId);
+      }
+      const content = await db.examQuestionImage.findUniqueOrThrow({
+        where: { id: path[1] }, select: { bytes: true, mime: true },
+      });
+      return new Response(new Uint8Array(content.bytes), {
+        headers: { ...headers, "Content-Type": content.mime, "X-Content-Type-Options": "nosniff" },
+      });
+    }
     if (resource === "question-images") {
       if (req.method === "POST") {
         check(u.role === "STUDENT");
@@ -156,14 +200,7 @@ async function handler(req: Request, ctx: Context) {
         );
         const bytes = Buffer.from(await f.arrayBuffer());
         check(
-          (f.type === "image/png" &&
-            bytes
-              .subarray(0, 8)
-              .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
-            (f.type === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216) ||
-            (f.type === "image/webp" &&
-              bytes.subarray(0, 4).toString() === "RIFF" &&
-              bytes.subarray(8, 12).toString() === "WEBP"),
+          isQuestionImage(bytes, f.type),
           400,
           "Use a valid PNG, JPEG or WebP image",
         );
@@ -261,6 +298,7 @@ async function handler(req: Request, ctx: Context) {
             ...exam,
             questions: exam.questions.map((q) => ({
               text: q.text,
+              imageId: q.imageId,
               marks: q.marks,
               correctOption: q.correctOption,
               options: q.options.map((o) => o.text),

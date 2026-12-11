@@ -11,7 +11,7 @@ export function LoginView({ register, errors, submit, busy, error, showPassword,
 return <div className="spark-login auth-redesign" lang="en">
   <PublicHeader />
   <main className="auth-layout">
-    <AuthStudentIntro mode="login" />
+    <AuthStudentIntro />
     <section className="auth-panel" aria-labelledby="login-title">
       <AuthAccountNav current="login" />
       <div className="auth-panel-body">

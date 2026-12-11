@@ -72,7 +72,7 @@ export function SignupView() {
   return <div className="spark-login spark-signup auth-redesign" lang="en">
     <PublicHeader />
     <main className="auth-layout">
-      <AuthStudentIntro mode="signup" />
+      <AuthStudentIntro />
       <section className="auth-panel" aria-labelledby="signup-title">
         <AuthAccountNav current="signup" />
         <div className="auth-panel-body">

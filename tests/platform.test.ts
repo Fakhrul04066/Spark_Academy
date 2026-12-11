@@ -1,3 +1,4 @@
+import { manageGuardianCredential, verifyGuardianPassword } from "../src/services/guardian-credentials";
 import { manageQaAccess, readQa, readQaDiscussion, saveQa, updateQaSignal, writeQaDiscussion } from "../src/services/qa-access";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { hash } from "bcryptjs";
@@ -79,6 +80,26 @@ describe("Database-backed permissions and workflows", () => {
     await expect(
       mutate(f.student, "profile", "PATCH", { name: "Changed", role: "ADMIN" }),
     ).rejects.toThrow();
+  });
+  it("lets only admins set an enrolled guardian password and invalidates the previous version", async () => {
+    const { admin, teacher, student, otherStudent } = fixtures;
+    vi.stubEnv("NEXTAUTH_SECRET", "test-only-guardian-key-with-more-than-32-bytes");
+    try {
+      await expect(manageGuardianCredential(teacher, student.id, "set", "Example1")).rejects.toMatchObject({ status: 403 });
+      await expect(manageGuardianCredential(admin, otherStudent.id, "set", "Example1")).rejects.toMatchObject({ status: 404 });
+      await expect(manageGuardianCredential(admin, student.id, "set", "short12")).rejects.toMatchObject({ status: 400 });
+      await expect(manageGuardianCredential(admin, student.id, "set", "é".repeat(37))).rejects.toMatchObject({ status: 400 });
+      await manageGuardianCredential(admin, student.id, "set", "Example1");
+      const first = await verifyGuardianPassword(student.email, "Example1");
+      expect(first).toMatchObject({ id: student.id, version: 0 });
+      expect(await manageGuardianCredential(admin, student.id, "reveal")).toBe("Example1");
+      await manageGuardianCredential(admin, student.id, "set", "Changed1");
+      expect(await verifyGuardianPassword(student.email, "Example1")).toBeNull();
+      expect(await verifyGuardianPassword(student.email, "Changed1")).toMatchObject({ id: student.id, version: 1 });
+    } finally {
+      await db.guardianCredential.deleteMany({ where: { studentId: student.id } });
+      vi.unstubAllEnvs();
+    }
   });
   it("restricts teachers and students to assigned batches", async () => {
     await expect(

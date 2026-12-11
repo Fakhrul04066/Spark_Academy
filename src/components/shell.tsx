@@ -16,7 +16,6 @@ import {
   Files,
   LogOut,
   Menu,
-  ArrowUpRight,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
 import { GuardianSignOut } from "./guardian-sign-out";
@@ -111,15 +110,6 @@ export function Shell({
             );
           })}
         </nav>
-        {!guardian && <div className="sidebar-note">
-          <strong>A focused academic workspace.</strong>
-          <p className="mt-2">
-            Everything you need to keep your academic activity organized.
-          </p>
-          <Link href="/" className="text-slate-700 flex mt-3">
-            Visit website <ArrowUpRight size={13} />
-          </Link>
-        </div>}
       </aside>
       <div>
         <header className="topbar">

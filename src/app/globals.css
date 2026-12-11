@@ -479,13 +479,6 @@ details p {
 .sidebar nav a:hover {
   background: #f1f5f9;
 }
-.sidebar-note {
-  margin-top: auto;
-  background: #f8fafc;
-  padding: 15px;
-  border-radius: 12px;
-  font-size: 11px;
-}
 .topbar {
   height: 76px;
   padding: 0 34px;
@@ -870,10 +863,6 @@ body {
 .sidebar nav a:hover {
   background: #f1f5f9;
 }
-.sidebar-note {
-  background: #edf2f7;
-  border: 1px solid #cbd8e5;
-}
 .topbar {
   background: #ffffffed;
   backdrop-filter: blur(14px);
@@ -1045,24 +1034,6 @@ th {
 }
 .sidebar nav a.active svg {
   opacity: 1;
-}
-.sidebar-note {
-  background: #ffffff05;
-  border: 1px solid #ffffff10;
-  padding: 17px 13px;
-  border-radius: 12px;
-}
-.sidebar-note strong {
-  font-size: 11px;
-  color: #d7e4ee;
-}
-.sidebar-note p {
-  color: #8faabe;
-  font-size: 10px;
-  line-height: 1.8;
-}
-.sidebar-note a {
-  color: #bfd4e5;
 }
 .topbar {
   height: 80px;
@@ -2129,12 +2100,12 @@ body {
 .app-shell .card h2 { font-size: 1.25rem; }
 .app-shell .card h3 { font-size: 1rem; }
 
-.app-shell :is(.page-head p, .eyebrow, .footnote, .topbar .user-name p, .sidebar-note,
-  .sidebar-note a, .text-slate-600, .text-slate-700) {
+.app-shell :is(.page-head p, .eyebrow, .footnote, .topbar .user-name p,
+  .text-slate-600, .text-slate-700) {
   color: var(--muted);
 }
 
-.app-shell :is(.card, .empty, .sidebar-note, .billing-totals > div) {
+.app-shell :is(.card, .empty, .billing-totals > div) {
   background: var(--site-surface);
   border-color: var(--line);
   box-shadow: none;

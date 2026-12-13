@@ -11,13 +11,6 @@ export function mountReferenceLanding(root) {
   let category='all', grade='';
   const search=one('#courseSearch');
   if(search)search.value=new URLSearchParams(window.location.search).get('search')||'';
-  const studentCount=one('[data-student-count]');
-  if(studentCount){
-    fetch('/api/public/stats',{signal:controller.signal})
-      .then(response=>response.ok?response.json():null)
-      .then(data=>{if(Number.isSafeInteger(data?.students)&&data.students>=0)studentCount.textContent=new Intl.NumberFormat('en-US').format(data.students);})
-      .catch(()=>{});
-  }
   function filterCourses(){
     const normalize=value=>value.toLowerCase().replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim();
     const query=normalize(search?.value||'');let visible=0;

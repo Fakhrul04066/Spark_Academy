@@ -580,7 +580,7 @@
 }
 .spark-landing .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
   text-align: center;
 }
@@ -998,9 +998,6 @@
   .spark-landing .course-grid,
   .spark-landing .features {
     grid-template-columns: 1fr;
-  }
-  .spark-landing .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
   .spark-landing .how {
     grid-template-columns: repeat(2, 1fr);

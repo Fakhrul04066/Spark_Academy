@@ -1129,6 +1129,11 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
+                                {module === "batches" && r.curriculum?.length > 0 && (
+                                  <p className="mt-2">
+                                    {r.curriculum.map(({ subject }: Row) => subject.name).join(" · ")}
+                                  </p>
+                                )}
                                 {r.active !== undefined && (
                                   <span className="status mt-3">
                                     {r.active ? "Active" : "Inactive"}

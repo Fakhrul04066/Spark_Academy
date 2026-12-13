@@ -149,6 +149,7 @@ model Batch {
   createdAt   DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
   qaAccess    QaAccess[]
+  curriculum  BatchSubject[]
   enrollments Enrollment[]
   studentFees StudentFee[]
   assignments TeacherAssignment[]
@@ -177,6 +178,17 @@ model Subject {
   chapters    Chapter[]
   assignments TeacherAssignment[]
   questions   AnonymousQuestion[]
+  curriculum  BatchSubject[]
+}
+
+model BatchSubject {
+  batchId   String
+  subjectId String
+  batch     Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@id([batchId, subjectId])
+  @@index([subjectId])
 }
 
 model Chapter {

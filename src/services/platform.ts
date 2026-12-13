@@ -322,6 +322,12 @@ export async function getData(
     case "batches":
       return db.batch.findMany({
         where: { id: { in: ids }, name: { contains: q, mode: "insensitive" } },
+        include: {
+          curriculum: {
+            select: { subject: { select: { id: true, name: true } } },
+            orderBy: { subject: { name: "asc" } },
+          },
+        },
         skip,
         take,
       });

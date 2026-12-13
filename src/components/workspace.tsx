@@ -1,4 +1,5 @@
 "use client";
+import { workspaceApi } from "@/lib/workspace-api";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { RevisionDate } from "./revision-date";
 import { ImageAttachment } from "./image-attachment";
@@ -102,7 +103,7 @@ const forms: Record<string, Field[]> = {
   ],
 
   assignments: [
-    { key: "userId", label: "Teacher", source: "teachers" },
+    { key: "userId", label: "Teacher or admin", source: "assignmentCandidates" },
     { key: "batchId", label: "Batch", source: "batches" },
     { key: "subjectId", label: "Subject", source: "subjects" },
   ],
@@ -185,8 +186,8 @@ const forms: Record<string, Field[]> = {
   ],
 };
 
-export async function api(path: string, method = "GET", body?: unknown) {
-  const res = await fetch("/api/" + path, {
+async function api(teacher: boolean, path: string, method = "GET", body?: unknown) {
+  const res = await fetch(workspaceApi("/api/" + path, teacher), {
     method,
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -233,7 +234,8 @@ export function Workspace({
 
   const requestId = useRef(0);
   const base = "/" + role.toLowerCase();
-  const teacherClasses = role === "TEACHER" && module === "batches";
+  const teacher = role === "TEACHER";
+  const teacherClasses = teacher && module === "batches";
   const endpoint = teacherClasses ? "class-records" : module === "settings" ? "profile" : module;
 
   const load = useCallback(async () => {
@@ -246,10 +248,10 @@ export function Workspace({
         return;
       }
       const [d, c] = await Promise.all([
-        api(
+        api(teacher,
           `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${dateFilter}&studentId=${encodeURIComponent(studentFilter)}`,
         ),
-        api("catalog"),
+        api(teacher, "catalog"),
       ]);
       if (sequence !== requestId.current) return;
       setData(d);
@@ -262,11 +264,11 @@ export function Workspace({
           revisions,
           questions,
         ] = await Promise.all([
-          role === "STUDENT" ? api("progress") : [],
-          api("exams?open=true"),
-          role === "STUDENT" ? api("results") : [],
-          role === "STUDENT" ? api("revision-schedules") : [],
-          role === "TEACHER" ? [] : api("questions"),
+          role === "STUDENT" ? api(teacher, "progress") : [],
+          api(teacher, "exams?open=true"),
+          role === "STUDENT" ? api(teacher, "results") : [],
+          role === "STUDENT" ? api(teacher, "revision-schedules") : [],
+          role === "TEACHER" ? [] : api(teacher, "questions"),
         ]);
         if (sequence === requestId.current)
           setCatalog({
@@ -284,7 +286,7 @@ export function Workspace({
     } finally {
       if (sequence === requestId.current) setLoading(false);
     }
-  }, [endpoint, page, query, module, role, batchFilter, dateFilter, studentFilter]);
+  }, [endpoint, page, query, module, role, teacher, batchFilter, dateFilter, studentFilter]);
 
   useEffect(() => {
     load();
@@ -308,7 +310,7 @@ export function Workspace({
   async function act(resource: string, method: string, body: unknown) {
     try {
       setError("");
-      await api(resource, method, body);
+      await api(teacher, resource, method, body);
       if (resource === "profile")
         window.dispatchEvent(new CustomEvent("profile-updated", { detail: { name: (body as Row).name } }));
       if (resource === "notifications")
@@ -803,7 +805,7 @@ export function Workspace({
                                       onClick={async () => {
                                         try {
                                           setEditing(
-                                            await api("exams/" + r.id),
+                                            await api(teacher, "exams/" + r.id),
                                           );
                                           setShowForm(true);
                                           window.scrollTo({ top: 0 });
@@ -821,7 +823,7 @@ export function Workspace({
                                     className="btn mt-5"
                                     onClick={async () => {
                                       try {
-                                        const result = await api(
+                                        const result = await api(teacher,
                                           "exam-attempts/start",
                                           "POST",
                                           { examId: r.id },
@@ -879,13 +881,13 @@ export function Workspace({
                                 </p>
                                 {r.imageId && (
                                   <a
-                                    href={`/api/question-images/${r.imageId}`}
+                                    href={workspaceApi(`/api/question-images/${r.imageId}`)}
                                     target="_blank"
                                     rel="noreferrer"
                                   >
                                     <img
                                       className="doubt-image"
-                                      src={`/api/question-images/${r.imageId}`}
+                                      src={workspaceApi(`/api/question-images/${r.imageId}`)}
                                       alt="Attached doubt illustration"
                                     />
                                   </a>
@@ -1414,7 +1416,7 @@ function RecordForm({
         source === "students" &&
         !catalog.students?.length
       )
-        api(source)
+        api(false, source)
           .then((d) => setPeople((p) => ({ ...p, [source]: d })))
           .catch((e) => setError(e.message));
   }, [fields]);
@@ -1820,6 +1822,7 @@ function AttendanceForm({
             <select
               className="input"
               required
+              name="batchId"
               value={batch}
               onChange={async (e) => {
                 const id = e.target.value;
@@ -1829,7 +1832,7 @@ function AttendanceForm({
                 setError("");
                 if (!id) return;
                 try {
-                  const rows = await api("students?batchId=" + encodeURIComponent(id));
+                  const rows = await api(teacher, "students?batchId=" + encodeURIComponent(id));
                   if (current === request.current) setStudents(rows);
                 } catch (e) {
                   if (current === request.current) setError((e as Error).message);

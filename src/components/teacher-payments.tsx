@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceApi } from "@/lib/workspace-api";
 import { useEffect, useState } from "react";
 import { ClipboardList, MessagesSquare, Wallet } from "lucide-react";
 import type { readTeacherPayments } from "@/services/teacher-payments";
@@ -16,7 +17,7 @@ const money = (minor: number) => taka.format(minor / 100);
 const dateLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
 async function request(path: string, init?: RequestInit) {
-  const response = await fetch(path, { cache: "no-store", ...init });
+  const response = await fetch(workspaceApi(path), { cache: "no-store", ...init });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "Could not load payments");
   return result.data;

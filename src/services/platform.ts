@@ -8,7 +8,7 @@ import { assignFeeBatch, readBilling, recordFee, recordPayment } from "./billing
 import { readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
 import { hash } from "bcryptjs";
 import { db } from "@/lib/db";
-import { academicAccess, batchIds, type Actor } from "@/lib/auth";
+import { academicAccess, batchIds, type Actor, teachingAssignmentScope } from "@/lib/auth";
 import { check, audit, HttpError } from "@/lib/security";
 import { defaultRevisionDates, moveDay, weekDays } from "@/lib/dashboard";
 import { learningResourceTypes } from "@/lib/learning-resources";
@@ -162,13 +162,17 @@ export async function getData(
     skip = (page - 1) * take;
   const q = (params.get("q") || "").slice(0, 100);
   const academic = await academicWhere(u);
+  const teachingClassIds = async () => (await db.teacherClassRecord.findMany({
+    where: { teacherId: u.id, ...await teachingAssignmentScope(u) },
+    select: { id: true },
+  })).map(({ id }) => id);
   switch (resource) {
     case "teacher-payments":
       return readTeacherPayments(u, params.get("teacherId"));
     case "class-records":
       check(u.role === "ADMIN" || u.role === "TEACHER");
       return db.teacherClassRecord.findMany({
-        where: u.role === "TEACHER" ? { teacherId: u.id } : {
+        where: u.role === "TEACHER" ? { teacherId: u.id, ...await teachingAssignmentScope(u) } : {
           teacher: { name: { contains: q, mode: "insensitive" } },
         },
         include: {
@@ -203,11 +207,13 @@ export async function getData(
       const batches = await db.batch.findMany({ where: { id: { in: ids } } });
       const teachers = await db.user.findMany({
         where: {
-          role: "TEACHER",
           active: true,
           ...(u.role === "ADMIN"
-            ? {}
-            : { assignments: { some: { batchId: { in: ids } } } }),
+            ? { OR: [
+                { role: "TEACHER" as const },
+                { role: "ADMIN" as const, assignments: { some: {} } },
+              ] }
+            : { role: { in: ["TEACHER", "ADMIN"] }, assignments: { some: { batchId: { in: ids } } } }),
         },
         select: { id: true, name: true },
       });
@@ -223,7 +229,19 @@ export async function getData(
         where: { userId: u.id },
         select: { batchId: true, subjectId: true },
       }) : [];
-      return { subjects, batches, teachers, students, attendanceAssignments };
+      const assignmentCandidates = u.role === "ADMIN"
+        ? await db.user.findMany({
+            where: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
+            orderBy: { name: "asc" },
+            select: { id: true, name: true, role: true },
+          })
+        : [];
+      return {
+        subjects, batches, teachers, students, attendanceAssignments,
+        assignmentCandidates: assignmentCandidates.map(({ id, name, role }) => ({
+          id, name: role === "ADMIN" ? `${name} (Admin)` : name,
+        })),
+      };
     }
     case "profile": {
       const profile = await db.user.findUnique({
@@ -258,7 +276,7 @@ export async function getData(
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       });
-      return { ...safe, hasAvatar, subjects };
+      return { ...safe, role: u.role, hasAvatar, subjects };
     }
     case "students":
     case "teachers": {
@@ -511,6 +529,7 @@ export async function getData(
       const sessions = await db.attendanceSession.findMany({
         where: {
           batchId: batch ? batch : { in: ids },
+          ...(u.teachingAsAdmin ? { sessionKey: { in: await teachingClassIds() } } : {}),
           ...(params.get("date") ? { date: params.get("date")! } : {}),
           ...(student && u.role === "ADMIN"
             ? { records: { some: { userId: student } } }
@@ -629,6 +648,7 @@ export async function getData(
               : {
                   hidden: false,
                   publishedToTeachersAt: { not: null },
+                  ...await teachingAssignmentScope(u),
                 },
         include: { replies: { orderBy: { createdAt: "asc" } } },
         orderBy: { createdAt: "desc" },
@@ -723,7 +743,10 @@ export async function getData(
         where:
           u.role === "STUDENT"
             ? { userId: u.id }
-            : { session: { batchId: { in: ids } } },
+            : { session: {
+                batchId: { in: ids },
+                ...(u.teachingAsAdmin ? { sessionKey: { in: await teachingClassIds() } } : {}),
+              } },
       });
       const lessons = await db.lesson.findMany({
         where: academic,
@@ -884,10 +907,16 @@ export async function mutate(
       adminComment: z.string().trim().max(2000),
       payment: z.enum(["Unpaid", "Paid"]),
     }).strict().parse(body);
-    check((await db.user.findUnique({
-      where: { id: record.teacherId },
-      select: { role: true },
-    }))?.role === "TEACHER", 400, "Choose a teacher");
+    check(await db.user.findFirst({
+      where: { id: record.teacherId, OR: [
+        { role: "TEACHER" },
+        { role: "ADMIN", OR: [
+          { assignments: { some: { batchId: record.batchId, subjectId: record.subjectId } } },
+          { classRecords: { some: { batchId: record.batchId, subjectId: record.subjectId } } },
+        ] },
+      ] },
+      select: { id: true },
+    }), 400, "Choose a teacher");
     const data = { ...record, amountMinor: amountTaka, paid: payment === "Paid" };
     const saved = await db.$transaction(async (tx) => {
       if (method === "PATCH") {
@@ -1277,7 +1306,7 @@ export async function mutate(
         if (u.role === "STUDENT") check(q.userId === u.id);
         else {
           check(!q.hidden);
-          checkQaStaffAccess(u, q);
+          await checkQaStaffAccess(u, q);
         }
       }
       if (data.publishToTeachers) {
@@ -1362,7 +1391,7 @@ export async function mutate(
       where: { id: data.questionId },
     });
     check(!q.hidden);
-    checkQaStaffAccess(u, q);
+    await checkQaStaffAccess(u, q);
     if (data.audioId)
       check(
         await db.audioAttachment.findFirst({
@@ -1427,7 +1456,7 @@ export async function mutate(
         where: {
           userId: data.teacherId,
           batchId: { in: await batchIds(u) },
-          user: { active: true, role: "TEACHER" },
+          user: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
         },
       }),
     );
@@ -1528,12 +1557,10 @@ export async function mutate(
   }
   if (resource === "assignments") {
     const d = fields.assignments.parse(data);
-    check(
-      (await db.user.findUniqueOrThrow({ where: { id: d.userId } })).role ===
-        "TEACHER",
-      400,
-      "Assign only teachers",
-    );
+    check(await db.user.findFirst({
+      where: { id: d.userId, active: true, role: { in: ["TEACHER", "ADMIN"] } },
+      select: { id: true },
+    }), 400, "Choose an active teacher or admin");
   }
   let result: { id: string };
   switch (resource) {

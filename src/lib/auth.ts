@@ -180,12 +180,31 @@ export async function currentGuardian() {
   });
   return credential ? { role: "GUARDIAN" as const, student: credential.student } : null;
 }
-export async function requireUser() {
+export type Actor = NonNullable<Awaited<ReturnType<typeof currentUser>>> & {
+  teachingAsAdmin?: true;
+};
+export async function hasTeachingAssignment(userId: string) {
+  return Boolean(await db.teacherAssignment.findFirst({
+    where: { userId },
+    select: { id: true },
+  }));
+}
+export async function requireUser(teacherWorkspace = false): Promise<Actor> {
   const u = await currentUser();
   check(u, 401, "Please sign in");
-  return u;
+  if (!teacherWorkspace || u.role === "TEACHER") return u;
+  check(u.role === "ADMIN" && await hasTeachingAssignment(u.id));
+  return { ...u, role: "TEACHER", teachingAsAdmin: true };
 }
-export type Actor = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+export async function teachingAssignmentScope(u: Actor): Promise<{ OR?: { batchId: string; subjectId: string }[] }> {
+  if (!u.teachingAsAdmin) return {};
+  const assignments = await db.teacherAssignment.findMany({
+    where: { userId: u.id },
+    select: { batchId: true, subjectId: true },
+  });
+  return { OR: assignments };
+}
+
 export async function batchIds(u: Actor) {
   if (u.role === "ADMIN")
     return (await db.batch.findMany({ select: { id: true } })).map((b) => b.id);

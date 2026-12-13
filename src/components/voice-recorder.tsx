@@ -1,4 +1,5 @@
 "use client";
+import { workspaceApi } from "@/lib/workspace-api";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square, RotateCcw, Upload } from "lucide-react";
 export function VoiceRecorder({
@@ -93,7 +94,7 @@ export function VoiceRecorder({
     try {
       const form = new FormData();
       form.append("audio", blob, "recording");
-      const res = await fetch("/api/audio", { method: "POST", body: form });
+      const res = await fetch(workspaceApi("/api/audio"), { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       onUploaded(data.data.id);
@@ -188,7 +189,7 @@ export function PrivateAudio({ id }: { id: string }) {
           className="btn secondary small"
           onClick={async () => {
             try {
-              const r = await fetch("/api/audio/" + id);
+              const r = await fetch(workspaceApi("/api/audio/" + id));
               const d = await r.json();
               if (!r.ok) throw new Error(d.error);
               setUrl(d.data.url);

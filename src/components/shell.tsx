@@ -43,11 +43,13 @@ export function Shell({
   role,
   name,
   initialAvatar,
+  canSwitchWorkspace = false,
   children,
 }: {
   role: keyof typeof navigation | "GUARDIAN";
   name: string;
   initialAvatar?: string;
+  canSwitchWorkspace?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,6 +90,12 @@ export function Shell({
         </button>
         <div className="eyebrow px-3">{role.toLowerCase()} workspace</div>
         <nav>
+          {canSwitchWorkspace && (
+            <Link href={role === "ADMIN" ? "/teacher" : "/admin"} onClick={() => setOpen(false)}>
+              <LayoutDashboard size={17} />
+              {role === "ADMIN" ? "Switch to Teacher Dashboard" : "Switch to Admin Dashboard"}
+            </Link>
+          )}
           {links.filter(([key]) =>
             key === "attendance"
               ? role === "TEACHER"

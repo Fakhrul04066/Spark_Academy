@@ -2,7 +2,7 @@ import Link from "next/link";
 import { QaAccessForm, QaPage } from "@/components/qa-page";
 import { db } from "@/lib/db";
 import { notFound, redirect } from "next/navigation";
-import { currentUser } from "@/lib/auth";
+import { currentUser, hasTeachingAssignment } from "@/lib/auth";
 import { navigation } from "@/lib/navigation";
 import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
@@ -24,7 +24,8 @@ export default async function Page({
   if (!(key in navigation)) notFound();
   const user = await currentUser();
   if (!user) redirect("/login");
-  if (user.role !== key) redirect("/" + user.role.toLowerCase());
+  const canTeach = user.role === "ADMIN" && await hasTeachingAssignment(user.id);
+  if (user.role !== key && !(canTeach && key === "TEACHER")) redirect("/" + user.role.toLowerCase());
   const module = section?.[0] || "dashboard";
   if (key === "TEACHER" && module === "subjects") redirect("/teacher/profile");
   if (!navigation[key].some(([k]) => k === module) && module !== "attempt")
@@ -40,7 +41,7 @@ export default async function Page({
   });
   const photoVersion = photo?.profilePhoto?.updatedAt ?? (photo?.avatarKey ? photo.updatedAt : undefined);
   return (
-    <Shell role={key} name={user.name} initialAvatar={photoVersion ? "/api/avatar?v=" + photoVersion.getTime() : undefined}>
+    <Shell key={key} role={key} name={user.name} canSwitchWorkspace={canTeach} initialAvatar={photoVersion ? "/api/avatar?v=" + photoVersion.getTime() : undefined}>
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
@@ -60,7 +61,10 @@ export default async function Page({
           enrollments: { orderBy: { batch: { name: "asc" } }, select: { batch: { select: { id: true, name: true } } } },
         },
       })} /> : module === "teacher-payments" ? <TeacherPayments teachers={key === "ADMIN" ? await db.user.findMany({
-        where: { role: "TEACHER" }, orderBy: { name: "asc" }, select: { id: true, name: true, teacherCode: true },
+        where: { OR: [
+          { role: "TEACHER" },
+          { role: "ADMIN", OR: [{ assignments: { some: {} } }, { classRecords: { some: {} } }] },
+        ] }, orderBy: { name: "asc" }, select: { id: true, name: true, teacherCode: true },
       }) : undefined} /> : qa ? <QaPage student={key === "STUDENT"} admin={key === "ADMIN"} /> : <Workspace
         role={key}
         name={user.name}

@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import type { Actor } from "@/lib/auth";
+import { academicAccess, teachingAssignmentScope, type Actor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { anonymousQuestion, dhakaDate } from "@/lib/domain";
 import { check } from "@/lib/security";
@@ -76,17 +76,21 @@ const classQuestions = (batchIds: string[]): Prisma.AnonymousQuestionWhereInput 
   ],
 });
 
-export function checkQaStaffAccess(u: Actor, question: { publishedToTeachersAt: Date | null }) {
+export async function checkQaStaffAccess(
+  u: Actor,
+  question: { publishedToTeachersAt: Date | null; batchId: string; subjectId: string },
+) {
   check(u.role === "ADMIN" || (u.role === "TEACHER" && question.publishedToTeachersAt),
     403, "This question is awaiting admin review.");
+  if (u.teachingAsAdmin) await academicAccess(u, question.batchId, question.subjectId);
 }
 
 export async function checkQaMedia(u: Actor, question: {
-  id: string; userId: string; hidden: boolean; publishedToTeachersAt: Date | null;
+  id: string; userId: string; batchId: string; subjectId: string; hidden: boolean; publishedToTeachersAt: Date | null;
 }) {
   check(!question.hidden);
   if (u.role !== "STUDENT") {
-    checkQaStaffAccess(u, question);
+    await checkQaStaffAccess(u, question);
     return;
   }
   if (question.userId === u.id) return;
@@ -105,7 +109,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const [batches, subjects] = await Promise.all([
     db.batch.findMany({ where: { id: { in: batchIds } }, orderBy: { name: "asc" },
       select: { id: true, name: true, className: true } }),
-    db.subject.findMany({ orderBy: { name: "asc" },
+    db.subject.findMany({ where: u.teachingAsAdmin ? { assignments: { some: { userId: u.id } } } : undefined, orderBy: { name: "asc" },
       select: { id: true, name: true, chapters: { orderBy: { name: "asc" }, select: { id: true, name: true } } } }),
   ]);
   const assignments = batches.flatMap((batch) => subjects.map((subject) => ({
@@ -114,7 +118,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const own = { userId: u.id };
   const visible: Prisma.AnonymousQuestionWhereInput = student
     ? { OR: [own, classQuestions(batchIds)] }
-    : admin ? {} : { publishedToTeachersAt: { not: null } };
+    : admin ? {} : { publishedToTeachersAt: { not: null }, ...await teachingAssignmentScope(u) };
   const base: Prisma.AnonymousQuestionWhereInput = { hidden: admin ? undefined : false, AND: [visible] };
   const answered = { replies: { some: {} } };
   const pending = { replies: { none: {} } };
@@ -262,7 +266,7 @@ export async function updateQaSignal(u: Actor, body: unknown) {
 async function discussionQuestion(u: Actor, questionId: string) {
   const question = await db.anonymousQuestion.findFirst({
     where: { id: questionId, hidden: false, replies: { some: {} } },
-    select: { id: true, batchId: true, userId: true, hidden: true, publishedToTeachersAt: true },
+    select: { id: true, batchId: true, subjectId: true, userId: true, hidden: true, publishedToTeachersAt: true },
   });
   check(question, 404, "Answered question not found.");
   await checkQaMedia(u, question);

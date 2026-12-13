@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceApi } from "@/lib/workspace-api";
 import { Bookmark, CircleCheck, Hourglass, Plus, Search, MessageCircle, MessageSquare, Flag, X, Users, Atom, FlaskConical, Calculator, Sigma, Dna, BookOpen } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { readQa } from "@/services/qa-access";
@@ -30,7 +31,7 @@ function timeAgo(value: Date) {
 }
 
 async function request<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<T> {
-  const response = await fetch("/api/" + path, {
+  const response = await fetch(workspaceApi("/api/" + path), {
     signal,
     ...(body === undefined ? {} : {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -260,11 +261,11 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         <h2>{item.topic}</h2>
         {item.text && <p className="sq-question-text">{item.text}</p>}
         {!!item.images.length && <div className="sq-card-images">
-          {item.images.map((id, index) => <a key={id} href={"/api/question-images/" + id} target="_blank" rel="noreferrer">
-            <img className="sq-image" src={"/api/question-images/" + id} loading="lazy" alt={"Question attachment " + (index + 1)} />
+          {item.images.map((id, index) => <a key={id} href={workspaceApi("/api/question-images/" + id)} target="_blank" rel="noreferrer">
+            <img className="sq-image" src={workspaceApi("/api/question-images/" + id)} loading="lazy" alt={"Question attachment " + (index + 1)} />
           </a>)}
         </div>}
-        {item.audioId && <audio controls preload="none" aria-label="Question recording" src={"/api/audio/" + item.audioId + "?stream=1"} />}
+        {item.audioId && <audio controls preload="none" aria-label="Question recording" src={workspaceApi("/api/audio/" + item.audioId + "?stream=1")} />}
         <div className="sq-doubt">
           {student && !item.mine
             ? <button type="button" aria-pressed={item.sameDoubt} disabled={busy} onClick={() => act("qa/signal", { questionId: item.id, action: "sameDoubt", value: !item.sameDoubt })}><Users size={16} /> Same doubt <strong>{item.sameDoubtCount}</strong></button>
@@ -279,7 +280,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         {item.replies.map((reply) => <div className="sq-answer" key={reply.id}>
           <strong><CircleCheck size={17} /> {student ? "Answer" : reply.author === "Admin" ? "Admin’s answer" : "Teacher’s answer"}</strong>
           {!student && <small>{timeAgo(reply.createdAt)}</small>}
-          {reply.text && <p>{reply.text}</p>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={"/api/audio/" + reply.audioId + "?stream=1"} />}
+          {reply.text && <p>{reply.text}</p>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={workspaceApi("/api/audio/" + reply.audioId + "?stream=1")} />}
         </div>)}
         {student && answered && <div className="sq-understood">
           <span>{item.understood ? "Marked as understood" : "Did this clear your doubt?"}</span>

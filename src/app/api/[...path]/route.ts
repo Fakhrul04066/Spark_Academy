@@ -1,3 +1,4 @@
+import { workspaceParam } from "@/lib/workspace-api";
 import { PASSWORD_MIN_LENGTH } from "@/lib/password-policy";
 import { checkQaMedia, manageQaAccess, readQa, readQaDiscussion, saveQa, updateQaSignal, writeQaDiscussion } from "@/services/qa-access";
 import { Prisma } from "@prisma/client";
@@ -120,7 +121,7 @@ async function handler(req: Request, ctx: Context) {
         },
       });
     }
-    const u = await requireUser();
+    const u = await requireUser(url.searchParams.get(workspaceParam) === "teacher");
     if (mutation) await limit(`write:${u.id}`, 120, 60);
     check(
       ["GET", "POST", "PATCH", "DELETE"].includes(req.method),

@@ -1,4 +1,5 @@
 "use client";
+import { workspaceApi } from "@/lib/workspace-api";
 import { useState } from "react";
 export function ImageAttachment({
   onUploaded,
@@ -38,7 +39,7 @@ export function ImageAttachment({
             try {
               const form = new FormData();
               form.append("image", file);
-              const response = await fetch(endpoint, {
+              const response = await fetch(workspaceApi(endpoint), {
                 method: "POST",
                 body: form,
               });

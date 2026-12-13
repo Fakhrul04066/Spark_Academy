@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceApi } from "@/lib/workspace-api";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -41,7 +42,7 @@ async function readPage(
   signal?: AbortSignal,
   apiBase = "/api/",
 ): Promise<Row[]> {
-  const response = await fetch(apiBase + resource, {
+  const response = await fetch(workspaceApi(apiBase + resource), {
     cache: "no-store",
     signal,
   });

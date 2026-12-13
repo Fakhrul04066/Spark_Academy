@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Actor } from "@/lib/auth";
+import { teachingAssignmentScope, type Actor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dhakaDate } from "@/lib/domain";
 import { check } from "@/lib/security";
@@ -12,18 +12,26 @@ export async function readTeacherPayments(actor: Actor, selectedTeacher: string 
   check(actor.role === "TEACHER" || actor.role === "ADMIN");
   const teacherId = actor.role === "TEACHER" ? actor.id : selectedTeacher;
   if (!teacherId) return null;
+  let teachingAsAdmin = actor.teachingAsAdmin === true;
   if (actor.role === "ADMIN") {
-    const teacher = await db.user.findUnique({ where: { id: teacherId }, select: { role: true } });
-    check(teacher?.role === "TEACHER", 404, "Teacher not found");
+    const teacher = await db.user.findFirst({
+      where: { id: teacherId, OR: [
+        { role: "TEACHER" },
+        { role: "ADMIN", OR: [{ assignments: { some: {} } }, { classRecords: { some: {} } }] },
+      ] },
+      select: { role: true },
+    });
+    check(teacher, 404, "Teacher not found");
+    teachingAsAdmin = teacher.role === "ADMIN";
   }
 
   const [classes, questions] = await Promise.all([
     db.teacherClassRecord.findMany({
-      where: { teacherId },
+      where: { teacherId, ...await teachingAssignmentScope(actor) },
       select: { id: true, date: true, classNumber: true, amountMinor: true, paid: true, batch: { select: { name: true } }, subject: { select: { name: true } } },
       orderBy: [{ date: "desc" }, { id: "asc" }],
     }),
-    db.anonymousQuestion.findMany({
+    teachingAsAdmin ? [] : db.anonymousQuestion.findMany({
       where: { replies: { some: { userId: teacherId } } },
       select: {
         topic: true,

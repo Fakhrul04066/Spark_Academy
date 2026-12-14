@@ -65,6 +65,7 @@ model User {
   profilePhoto     ProfilePhoto?
   studentCode      String?             @unique
   teacherCode      String?             @unique
+  teacherClassRateMinor Int            @default(0)
   className        String?
   group            String?
   guardianName     String?

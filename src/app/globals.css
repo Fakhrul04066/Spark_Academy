@@ -2070,6 +2070,19 @@ body {
   font-size: 1rem;
 }
 
+.app-shell[data-theme="day"] {
+  --site-page-background: #f4f7fa;
+  --site-nav-background: #fff;
+  --site-surface: #fff;
+  --site-surface-raised: #edf2f7;
+  --site-border: #d0d9e4;
+  --site-control-border: #8495a9;
+  --site-text: #152439;
+  --site-muted: #40546b;
+  --site-accent: #075b68;
+  color-scheme: light;
+}
+
 .app-shell .content {
   background: transparent;
 }

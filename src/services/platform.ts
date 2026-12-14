@@ -68,9 +68,11 @@ const fields = {
       title: str,
       description: z.string().max(3000),
       youtubeUrl: videoLink,
-      chapterId: id,
+      chapterId: id.optional(),
+      subjectId: id.optional(),
+      chapterName: str.optional(),
       batchId: id,
-      order: z.number().int().min(0).default(0),
+      order: z.number().int().min(0).optional(),
     })
     .strict(),
   resources: z
@@ -78,7 +80,9 @@ const fields = {
       title: str,
       type: z.enum(learningResourceTypes),
       url: resourceLink,
-      chapterId: id,
+      chapterId: id.optional(),
+      subjectId: id.optional(),
+      chapterName: str.optional(),
       batchId: id,
     })
     .strict(),
@@ -236,8 +240,12 @@ export async function getData(
             select: { id: true, name: true, role: true },
           })
         : [];
+      const routineAssignments = u.role === "ADMIN" ? await db.teacherAssignment.findMany({
+        where: { user: { active: true, role: { in: ["TEACHER", "ADMIN"] } } },
+        select: { batchId: true, userId: true, subject: { select: { name: true } } },
+      }) : [];
       return {
-        subjects, batches, teachers, students, attendanceAssignments,
+        subjects, batches, teachers, students, attendanceAssignments, routineAssignments,
         assignmentCandidates: assignmentCandidates.map(({ id, name, role }) => ({
           id, name: role === "ADMIN" ? `${name} (Admin)` : name,
         })),
@@ -305,6 +313,7 @@ export async function getData(
                 active: true,
                 studentCode: true,
                 teacherCode: true,
+                teacherClassRateMinor: true,
                 className: true,
                 group: true,
                 phone: true,
@@ -391,7 +400,7 @@ export async function getData(
           chapter: { include: { subject: true } },
           progress: { where: { userId: u.id }, select: { completedAt: true } },
         },
-        orderBy: { order: "asc" },
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         skip,
         take,
       });
@@ -435,18 +444,22 @@ export async function getData(
           return { date, status: absent ? (present ? "mixed" : "absent") : present ? "present" : null };
         });
       }
+      const batch = params.get("batchId");
+      if (batch) await academicAccess(u, batch);
       const selectedDay = params.get("date") ? day.parse(params.get("date")) : null;
       const startsAt = selectedDay ? new Date(selectedDay + "T00:00:00+06:00") : null;
       return db.classRoutine.findMany({
         where: {
-          batchId: { in: ids },
+          batchId: batch || { in: ids },
           ...(u.role === "TEACHER" ? { teacherId: u.id } : {}),
+          subject: { contains: q, mode: "insensitive" },
           ...(startsAt ? {
             startsAt: { lt: new Date(+startsAt + 86_400_000) },
             endsAt: { gt: startsAt },
           } : {}),
         },
-        orderBy: { startsAt: "asc" },
+        include: { batch: { select: { name: true } } },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
         skip,
         take,
       });
@@ -968,6 +981,9 @@ export async function mutate(
       resource === "teachers"
         ? z.string().trim().max(100).transform((value) => value || null).optional()
         : z.never().optional();
+    const classRate = resource === "teachers"
+      ? z.number().int().min(0).max(100_000_000).optional()
+      : z.never().optional();
     if (method === "PATCH") {
       const data = z
         .object({
@@ -982,6 +998,7 @@ export async function mutate(
           guardianName: z.string().max(200).optional(),
           guardianContact: z.string().max(100).optional(),
           teacherCode,
+          teacherClassRateMinor: classRate,
         })
         .strict()
         .parse(body);
@@ -1013,6 +1030,7 @@ export async function mutate(
         className: str.optional(),
         studentCode: str.optional(),
         teacherCode,
+        teacherClassRateMinor: classRate,
       })
       .strict()
       .parse(body);
@@ -1094,12 +1112,16 @@ export async function mutate(
           where: { userId_batchId_subjectId: assignment },
         });
         check(assigned);
+        const { teacherClassRateMinor } = await tx.user.findUniqueOrThrow({
+          where: { id: u.id },
+          select: { teacherClassRateMinor: true },
+        });
         const identity = {
           teacherId: u.id, batchId: data.batchId, subjectId: data.subjectId, classNumber: data.classNumber,
         };
         const record = await tx.teacherClassRecord.upsert({
           where: { teacherId_batchId_subjectId_classNumber: identity },
-          create: { ...identity, date: data.date, amountMinor: 0 },
+          create: { ...identity, date: data.date, amountMinor: teacherClassRateMinor },
           update: { classNumber: data.classNumber },
         });
         check(record.date === data.date, 409, "That class number is already recorded for another date");
@@ -1533,24 +1555,34 @@ export async function mutate(
   }
   const { id: _, ...payload } = raw;
   const data = fields[key].parse(payload);
-  if ("chapterId" in data && "batchId" in data) {
-    const chapter = await db.chapter.findUniqueOrThrow({
-      where: { id: data.chapterId },
-    });
-    await academicAccess(u, data.batchId, chapter.subjectId);
-    if (target) {
-      const old =
-        resource === "lessons"
-          ? await db.lesson.findUniqueOrThrow({
-              where: { id: target },
-              include: { chapter: true },
-            })
-          : await db.learningResource.findUniqueOrThrow({
-              where: { id: target },
-              include: { chapter: true },
-            });
-      await academicAccess(u, old.batchId, old.chapter.subjectId);
+  async function resolveHubChapter(
+    tx: Prisma.TransactionClient,
+    input: { chapterId?: string; subjectId?: string; chapterName?: string; batchId: string },
+  ) {
+    if (input.chapterId) {
+      const existing = await tx.chapter.findUniqueOrThrow({ where: { id: input.chapterId } });
+      await academicAccess(u, input.batchId, existing.subjectId);
+      return existing.id;
     }
+    check(input.subjectId && input.chapterName, 400, "Choose a subject and enter a chapter name");
+    await academicAccess(u, input.batchId, input.subjectId);
+    const existing = await tx.chapter.findFirst({
+      where: { subjectId: input.subjectId, name: { equals: input.chapterName, mode: "insensitive" } },
+      orderBy: { id: "asc" },
+    });
+    if (existing) return existing.id;
+    const chapter = await tx.chapter.upsert({
+      where: { subjectId_name: { subjectId: input.subjectId, name: input.chapterName } },
+      create: { subjectId: input.subjectId, name: input.chapterName },
+      update: {},
+    });
+    return chapter.id;
+  }
+  if (target && (resource === "lessons" || resource === "resources")) {
+    const old = resource === "lessons"
+      ? await db.lesson.findUniqueOrThrow({ where: { id: target }, include: { chapter: true } })
+      : await db.learningResource.findUniqueOrThrow({ where: { id: target }, include: { chapter: true } });
+    await academicAccess(u, old.batchId, old.chapter.subjectId);
   }
   if (resource === "enrollments") {
     const d = fields.enrollments.parse(data);
@@ -1606,23 +1638,26 @@ export async function mutate(
       });
       break;
     case "lessons": {
-      const d = fields.lessons.parse(data);
-      result = target
-        ? await db.lesson.update({ where: { id: target }, data: d })
-        : await db.lesson.create({ data: d });
+      const input = fields.lessons.parse(data);
+      const { chapterId: _chapter, subjectId: _subject, chapterName: _name, ...lesson } = input;
+      result = await db.$transaction(async (tx) => {
+        const chapterId = await resolveHubChapter(tx, input);
+        return target
+          ? tx.lesson.update({ where: { id: target }, data: { ...lesson, chapterId } })
+          : tx.lesson.create({ data: { ...lesson, chapterId } });
+      });
       break;
     }
     case "resources": {
-      const d = fields.resources.parse(data);
-      result = target
-        ? await db.learningResource.update({ where: { id: target }, data: d })
-        : await db.learningResource.create({ data: d });
-      await notifyBatch(
-        d.batchId,
-        "New study material",
-        d.title,
-        "/student/resources",
-      );
+      const input = fields.resources.parse(data);
+      const { chapterId: _chapter, subjectId: _subject, chapterName: _name, ...material } = input;
+      result = await db.$transaction(async (tx) => {
+        const chapterId = await resolveHubChapter(tx, input);
+        return target
+          ? tx.learningResource.update({ where: { id: target }, data: { ...material, chapterId } })
+          : tx.learningResource.create({ data: { ...material, chapterId } });
+      });
+      await notifyBatch(input.batchId, "New study material", input.title, "/student/resources");
       break;
     }
     case "routines": {
@@ -1634,10 +1669,15 @@ export async function mutate(
       );
       check(
         await db.teacherAssignment.findFirst({
-          where: { userId: d.teacherId, batchId: d.batchId },
+          where: {
+            userId: d.teacherId,
+            batchId: d.batchId,
+            subject: { name: { equals: d.subject, mode: "insensitive" } },
+            user: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
+          },
         }),
         400,
-        "Teacher must be assigned to this batch",
+        "Assign this subject and batch to the teacher first",
       );
       result = await db.$transaction(
         async (tx) => {

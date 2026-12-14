@@ -16,6 +16,8 @@ import {
   Files,
   LogOut,
   Menu,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
 import { GuardianSignOut } from "./guardian-sign-out";
@@ -53,6 +55,12 @@ export function Shell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [dayMode, setDayMode] = useState(false);
+  useEffect(() => { setDayMode(localStorage.getItem("spark-workspace-theme") === "day"); }, []);
+  function toggleDayMode() {
+    localStorage.setItem("spark-workspace-theme", dayMode ? "dark" : "day");
+    setDayMode(!dayMode);
+  }
   const [avatar, setAvatar] = useState(initialAvatar || "");
   const [displayName, setDisplayName] = useState(name);
   useEffect(() => { setAvatar(initialAvatar || ""); setDisplayName(name); }, [initialAvatar, name]);
@@ -77,7 +85,7 @@ export function Shell({
       ? "Spark Hub"
     : links.find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
   return (
-    <div className="app-shell" lang="en">
+    <div className="app-shell" data-theme={dayMode ? "day" : "dark"} lang="en">
       <aside className={`sidebar ${open ? "open" : ""}`}>
         {guardian ? <Link href={base} className="brand" aria-label="Guardian dashboard"><BrandWordmark /></Link> : <Brand />}
         <button
@@ -101,7 +109,7 @@ export function Shell({
               ? role === "TEACHER"
               : !(key === "resources" && role !== "ADMIN") &&
                 !(role === "ADMIN" && ["revision-schedules", "class-records", "chapters"].includes(key)) &&
-                !["settings", "notifications", "progress", "routines"].includes(key),
+                !["settings", "notifications", "progress"].includes(key),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;
             const href = key === "dashboard" ? base : key.startsWith("#") ? base + key : `${base}/${key}`;
@@ -140,6 +148,11 @@ export function Shell({
             )}
           </div>
           <div className="topbar-actions">
+            <button type="button" className="btn secondary small" onClick={toggleDayMode}
+              aria-label={dayMode ? "Switch to dark mode" : "Switch to day mode"}
+              title={dayMode ? "Dark mode" : "Day mode"}>
+              {dayMode ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
             <Link className="avatar" href={guardian ? "#student-profile" : `${base}/${role === "ADMIN" ? "settings" : "profile"}`} aria-label={guardian ? "Student profile" : "My profile"}>
               {avatar ? <img src={avatar} alt="Your profile photo" onError={() => setAvatar((current) => current === avatar ? "" : current)} /> : displayName.slice(0, 1)}
             </Link>

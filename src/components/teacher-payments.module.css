@@ -1,6 +1,6 @@
 .page {
-  --payment-line: #dce5e2;
-  --payment-muted: #526571;
+  --payment-line: var(--site-border);
+  --payment-muted: var(--site-muted);
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -20,7 +20,7 @@
   overflow: hidden;
   border: 1px solid var(--payment-line);
   border-radius: 16px;
-  background: #fff;
+  background: var(--site-surface);
 }
 
 .total {
@@ -87,7 +87,7 @@
   block-size: 8px;
   overflow: hidden;
   border-radius: 4px;
-  background: #e7edea;
+  background: var(--site-surface-raised);
 }
 
 .progress span {
@@ -111,14 +111,14 @@
 }
 
 .progressLabels span:first-child {
-  color: #164e3c;
+  color: var(--site-accent);
 }
 
 .panel {
   min-width: 0;
   border: 1px solid var(--payment-line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--site-surface);
 }
 
 .panelHeading {
@@ -180,7 +180,7 @@
 }
 
 .panel .table th {
-  background: #f4f7f6;
+  background: var(--site-surface-raised);
   color: var(--payment-muted);
   font-size: 12px;
   letter-spacing: 0;

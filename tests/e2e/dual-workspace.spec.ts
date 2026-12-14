@@ -50,6 +50,8 @@ test("an assigned admin switches workspaces and records a class as teacher", asy
       response.url().includes("/api/catalog?workspace=teacher"));
     await teacherLink.click();
     await expect(page).toHaveURL(/\/teacher$/);
+    await page.getByRole("button", { name: "Switch to day mode" }).click();
+    await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "day");
     const { data: catalog } = await (await teacherCatalog).json();
     expect(catalog.batches.map(({ id }: { id: string }) => id)).toEqual([batch.id]);
     expect(catalog.subjects.map(({ id }: { id: string }) => id)).toEqual([subject.id]);
@@ -61,6 +63,9 @@ test("an assigned admin switches workspaces and records a class as teacher", asy
       headers, data: { ...attendance, batchId: otherBatch.id },
     })).status()).toBe(403);
     await page.goto("/teacher/attendance");
+    await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "day");
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "dark");
     await page.getByText("Record class attendance", { exact: true }).click();
     const form = page.locator("details[open] form").filter({ has: page.getByRole("button", { name: "Save attendance" }) });
     await expect(form.locator(`option[value="${batch.id}"]`)).toHaveCount(1);

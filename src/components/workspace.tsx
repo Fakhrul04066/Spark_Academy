@@ -44,6 +44,8 @@ import { ExamRunner } from "./exam-runner";
 
 type Row = Record<string, any>;
 
+const classRateField = { key: "teacherClassRateMinor", label: "Per-class payment (৳)", type: "money" };
+
 type Field = {
   key: string;
   label: string;
@@ -79,6 +81,7 @@ const forms: Record<string, Field[]> = {
   teachers: [
     { key: "name", label: "Full name" },
     { key: "teacherCode", label: "Teacher ID", required: false },
+    classRateField,
     { key: "email", label: "Email address", type: "email" },
     {
       key: "password",
@@ -112,9 +115,9 @@ const forms: Record<string, Field[]> = {
     { key: "title", label: "Lesson title" },
     { key: "description", label: "Description", type: "textarea" },
     { key: "batchId", label: "Batch", source: "batches" },
-    { key: "chapterId", label: "Chapter", source: "chapters" },
+    { key: "subjectId", label: "Subject", source: "subjects" },
+    { key: "chapterName", label: "Chapter name" },
     { key: "youtubeUrl", label: "YouTube video URL", type: "url" },
-    { key: "order", label: "Display order", type: "number" },
   ],
 
   resources: [
@@ -125,14 +128,15 @@ const forms: Record<string, Field[]> = {
       options: [...learningResourceTypes],
     },
     { key: "batchId", label: "Batch", source: "batches" },
-    { key: "chapterId", label: "Chapter", source: "chapters" },
+    { key: "subjectId", label: "Subject", source: "subjects" },
+    { key: "chapterName", label: "Chapter name" },
     { key: "url", label: "Secure resource URL", type: "url" },
   ],
 
   routines: [
     { key: "batchId", label: "Batch", source: "batches" },
-    { key: "teacherId", label: "Teacher", source: "teachers" },
-    { key: "subject", label: "Subject" },
+    { key: "subject", label: "Subject", source: "routineSubjects" },
+    { key: "teacherId", label: "Teacher", source: "routineTeachers" },
     { key: "location", label: "Classroom / delivery mode" },
     {
       key: "startsAt",
@@ -452,6 +456,7 @@ export function Workspace({
                         ]
                       : [
                           { key: "teacherCode", label: "Teacher ID", required: false },
+                          classRateField,
                         ]),
                     { key: "phone", label: "Phone", required: false },
                     {
@@ -609,7 +614,7 @@ export function Workspace({
                   </div>
                 </div>
 
-                {module === "attendance" && role === "ADMIN" && (
+                {(module === "routines" || (module === "attendance" && role === "ADMIN")) && (
                   <div className="card grid three mb-5">
                     <label className="label">
                       Filter by batch
@@ -629,7 +634,7 @@ export function Workspace({
                         ))}
                       </select>
                     </label>
-                    <label className="label">
+                    {module === "attendance" && <label className="label">
                       Filter by student
                       <select
                         className="input"
@@ -646,7 +651,7 @@ export function Workspace({
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </label>}
                     <label className="label">
                       Filter by date
                       <input
@@ -1041,9 +1046,12 @@ export function Workspace({
                                 <span className="eyebrow">{r.location}</span>
                                 <h3 className="mt-3">{r.subject}</h3>
                                 <p className="mt-3">
-                                  {when(r.startsAt)} – {when(r.endsAt)} ·
+                                  {r.batch?.name} · {when(r.startsAt)} – {when(r.endsAt)} ·
                                   Asia/Dhaka
                                 </p>
+                                {catalog.teachers?.find((teacher: Row) => teacher.id === r.teacherId)?.name && (
+                                  <p>{catalog.teachers.find((teacher: Row) => teacher.id === r.teacherId).name}</p>
+                                )}
                               </>
                             ) : module === "attendance" ? (
                               <>
@@ -1101,7 +1109,6 @@ export function Workspace({
                               <>
                                 <p className="muted">{r.teacher.name}</p>
                                 <ClassRecordDetails record={r as ClassRecord} />
-                                <p className="mt-2">Class payment <strong>৳{(r.amountMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}</strong></p>
                                 <button
                                   className="btn secondary small mt-4"
                                   onClick={() => {
@@ -1129,6 +1136,9 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
+                                {module === "teachers" && (
+                                  <p>Per-class payment ৳{(r.teacherClassRateMinor / 100).toLocaleString("en-BD")}</p>
+                                )}
                                 {module === "batches" && r.curriculum?.length > 0 && (
                                   <p className="mt-2">
                                     {r.curriculum.map(({ subject }: Row) => subject.name).join(" · ")}
@@ -1426,7 +1436,25 @@ function RecordForm({
           .catch((e) => setError(e.message));
   }, [fields]);
 
+  const hubMaterial = module === "lessons" || module === "resources";
+  const fieldValue = (key: string) => {
+    if (hubMaterial && key === "subjectId") return value?.chapter?.subjectId;
+    if (hubMaterial && key === "chapterName") return value?.chapter?.name;
+    return value?.[key];
+  };
+  const [routineBatch, setRoutineBatch] = useState(value?.batchId || "");
+  const [routineSubject, setRoutineSubject] = useState(value?.subject || "");
+  const [routineTeacher, setRoutineTeacher] = useState(value?.teacherId || "");
   const choices = (source: string) => {
+    if (source === "routineSubjects" || source === "routineTeachers") {
+      const candidates = (catalog.routineAssignments || []).filter((assignment: Row) => assignment.batchId === routineBatch);
+      if (source === "routineSubjects")
+        return [...new Set<string>(candidates.map((assignment: Row) => assignment.subject.name))]
+          .sort().map((name) => ({ id: name, name }));
+      return (catalog.teachers || []).filter((teacher: Row) =>
+        candidates.some((assignment: Row) =>
+          assignment.userId === teacher.id && assignment.subject.name === routineSubject));
+    }
     if (module === "class-records" && source === "teachers" && value?.teacher &&
       !catalog.teachers?.some((teacher: Row) => teacher.id === value.teacherId)) {
       return [...(catalog.teachers || []), { id: value.teacherId, name: value.teacher.name }];
@@ -1449,6 +1477,7 @@ function RecordForm({
         for (const f of fields) {
           let v: any = fd.get(f.key);
           if (f.type === "number") v = Number(v);
+          if (f.key === "teacherClassRateMinor") v = Math.round(Number(v) * 100);
           if (f.type === "datetime-local") v = new Date(v).toISOString();
           body[f.key] = v;
         }
@@ -1485,7 +1514,20 @@ function RecordForm({
                 className="input"
                 name={f.key}
                 required
-                defaultValue={value?.[f.key] || (f.key === "payment" ? "Unpaid" : "")}
+                defaultValue={module === "routines" ? undefined : fieldValue(f.key) || (f.key === "payment" ? "Unpaid" : "")}
+                {...(module === "routines" && {
+                  value: f.key === "batchId" ? routineBatch : f.key === "subject" ? routineSubject : routineTeacher,
+                  onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+                    if (f.key === "batchId") {
+                      setRoutineBatch(event.target.value);
+                      setRoutineSubject("");
+                      setRoutineTeacher("");
+                    } else if (f.key === "subject") {
+                      setRoutineSubject(event.target.value);
+                      setRoutineTeacher("");
+                    } else setRoutineTeacher(event.target.value);
+                  },
+                })}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
@@ -1515,15 +1557,17 @@ function RecordForm({
                 type={f.type === "money" ? "number" : f.type || "text"}
                 name={f.key}
                 defaultValue={
-                  value?.[f.key]
+                  f.key === "teacherClassRateMinor"
+                    ? (Number(value?.teacherClassRateMinor || 0) / 100).toFixed(2)
+                    : fieldValue(f.key)
                     ? f.type === "datetime-local"
                       ? new Date(
-                          new Date(value[f.key]).getTime() -
+                          new Date(fieldValue(f.key)).getTime() -
                             new Date().getTimezoneOffset() * 60000,
                         )
                           .toISOString()
                           .slice(0, 16)
-                      : value[f.key]
+                      : fieldValue(f.key)
                     : f.type === "date"
                       ? dhakaDate()
                       : f.type === "number"

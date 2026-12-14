@@ -223,12 +223,46 @@ describe("Database-backed permissions and workflows", () => {
     const records = await db.teacherClassRecord.findMany({ where: { teacherId: f.teacher.id, batchId: f.batch } });
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ subjectId: f.subject, classNumber: 1, amountMinor: 0, paid: false });
+    await mutate(f.admin, "teachers", "PATCH", { id: f.teacher.id, teacherClassRateMinor: 12_550 });
     await mutate(f.teacher, "attendance", "POST", { ...body, classNumber: 2 });
+    await mutate(f.admin, "teachers", "PATCH", { id: f.teacher.id, teacherClassRateMinor: 20_000 });
+    await mutate(f.teacher, "attendance", "POST", { ...body, classNumber: 2 });
+    expect(await db.teacherClassRecord.findFirst({
+      where: { teacherId: f.teacher.id, batchId: f.batch, classNumber: 2 },
+    })).toMatchObject({ amountMinor: 12_550 });
     expect(await db.attendanceSession.count({ where: { batchId: f.batch, date: body.date } })).toBe(2);
     await expect(
       mutate(f.otherTeacher, "attendance", "POST", body),
     ).rejects.toThrow();
   });
+  it("schedules classes only for the exact batch and subject assignment", async () => {
+    const f = fixtures;
+    const { name } = await db.subject.findUniqueOrThrow({ where: { id: f.subject } });
+    const payload = {
+      batchId: f.batch, teacherId: f.teacher.id, subject: name, location: "Room 1",
+      startsAt: "2027-01-12T08:00:00.000Z", endsAt: "2027-01-12T09:00:00.000Z",
+    };
+    await expect(mutate(f.admin, "routines", "POST", { ...payload, subject: "Unassigned subject" }))
+      .rejects.toMatchObject({ status: 400 });
+    const routine = await mutate(f.admin, "routines", "POST", payload);
+    await expect(mutate(f.admin, "routines", "POST", payload)).rejects.toMatchObject({ status: 409 });
+    expect(await getData(f.teacher, "routines", new URLSearchParams({ batchId: f.batch })))
+      .toEqual([expect.objectContaining({ id: routine.id, teacherId: f.teacher.id, subject: name })]);
+    expect(await getData(f.otherTeacher, "routines", new URLSearchParams())).toEqual([]);
+  });
+
+  it("saves a lesson with a typed chapter name in the teacher's assigned subject", async () => {
+    const f = fixtures;
+    const input = {
+      batchId: f.batch, subjectId: f.subject, chapterName: "Typed chapter",
+      title: "Typed chapter video", description: "", youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    };
+    await expect(mutate(f.otherTeacher, "lessons", "POST", input)).rejects.toMatchObject({ status: 403 });
+    const saved = await mutate(f.teacher, "lessons", "POST", input);
+    expect(await db.lesson.findUnique({ where: { id: saved.id }, include: { chapter: true } }))
+      .toMatchObject({ batchId: f.batch, order: 0, chapter: { name: input.chapterName, subjectId: f.subject } });
+  });
+
   it("automatically advances revision lights, supports undo, and preserves dates", async () => {
     const f = fixtures;
     const result = await mutate(f.student, "revision", "POST", {

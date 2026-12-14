@@ -14,6 +14,7 @@ export type ClassRecord = {
   subject: { name: string };
   adminComment: string;
   paid: boolean;
+  amountMinor: number;
 };
 
 const shortDate = new Intl.DateTimeFormat("en-GB", {
@@ -44,6 +45,7 @@ export function ClassRecordDetails({
         </span>
       </div>
       <p>{shortDate.format(asDate(record.date))} · {record.batch.name} · {record.batch.className}</p>
+      <p>Class payment <strong>৳{(record.amountMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}</strong></p>
       {collapseComment && record.adminComment ? (
         <details className={styles.comment}>
           <summary>Admin comments</summary>

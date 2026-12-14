@@ -1,7 +1,7 @@
 .register {
-  --register-border: #dce3e5;
-  --register-muted: #526571;
-  --register-accent: #176143;
+  --register-border: var(--site-border);
+  --register-muted: var(--site-muted);
+  --register-accent: var(--site-accent);
   display: grid;
   gap: 16px;
   min-inline-size: 0;
@@ -12,7 +12,7 @@
   overflow: clip;
   border: 1px solid var(--register-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--site-surface);
 }
 
 .header {
@@ -55,7 +55,7 @@
 
 .monthControl button:hover,
 .filter:hover {
-  background: #f2f5f5;
+  background: var(--site-surface-raised);
 }
 
 .calendar {
@@ -69,7 +69,7 @@
 
 .weekday,
 .blank {
-  background: #f3f6f6;
+  background: var(--site-surface-raised);
 }
 
 .weekday {
@@ -83,7 +83,7 @@
 .day {
   display: grid;
   min-block-size: 44px;
-  background: #fff;
+  background: var(--site-surface);
 }
 
 .dayNumber {
@@ -108,14 +108,14 @@
   align-items: start;
   min-inline-size: 0;
   padding: 0 4px 4px 0;
-  background: #dff1e4;
+  background: color-mix(in srgb, var(--site-accent) 14%, var(--site-surface));
   color: var(--register-accent);
   text-align: start;
 }
 
 .taughtDay:hover,
 .taughtDay[aria-pressed="true"] {
-  background: #cce8d5;
+  background: color-mix(in srgb, var(--site-accent) 24%, var(--site-surface));
 }
 
 .taughtDay:focus-visible,
@@ -130,7 +130,7 @@
   padding-inline: 4px;
   border-radius: 4px;
   background: var(--register-accent);
-  color: #fff;
+  color: var(--site-surface);
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
@@ -160,7 +160,7 @@
 }
 
 .filter[aria-pressed="true"] {
-  background: #e7f2ea;
+  background: var(--site-surface-raised);
   color: var(--register-accent);
 }
 

@@ -357,7 +357,7 @@ export function Workspace({
                 : module === "feedback"
                   ? "Confidential feedback between students and administrators."
                   : module === "routines"
-                    ? "Schedule up to three separate classes per batch each day."
+                    ? "Schedule classes by batch and date."
                     : "Your academic information, organized and up to date."}
           </p>}
         </div>

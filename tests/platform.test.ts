@@ -256,11 +256,11 @@ describe("Database-backed permissions and workflows", () => {
     });
     await mutate(f.admin, "routines", "POST", slot(10));
     await mutate(f.admin, "routines", "POST", slot(12));
-    await expect(mutate(f.admin, "routines", "POST", slot(14))).rejects.toMatchObject({ status: 409 });
+    await expect(mutate(f.admin, "routines", "POST", slot(14))).resolves.toHaveProperty("id");
     await expect(mutate(f.admin, "routines", "PATCH", { ...payload, id: routine.id }))
       .resolves.toMatchObject({ id: routine.id });
     expect(await getData(f.student, "routines", new URLSearchParams({ date: "2027-01-12" })))
-      .toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ teacherName: f.teacher.name })));
+      .toEqual(Array.from({ length: 4 }, () => expect.objectContaining({ teacherName: f.teacher.name })));
   });
 
   it("saves a lesson with a typed chapter name in the teacher's assigned subject", async () => {

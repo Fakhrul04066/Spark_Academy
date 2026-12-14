@@ -1688,20 +1688,8 @@ export async function mutate(
         400,
         "Assign this subject and batch to the teacher first",
       );
-      const classDay = dhakaDate(new Date(d.startsAt));
-      const dayStart = new Date(classDay + "T00:00:00+06:00");
-      const dayEnd = new Date(+dayStart + 86_400_000);
       result = await db.$transaction(
         async (tx) => {
-          const previous = target ? await tx.classRoutine.findUnique({
-            where: { id: target }, select: { batchId: true, startsAt: true },
-          }) : null;
-          if (!previous || previous.batchId !== d.batchId || dhakaDate(previous.startsAt) !== classDay) {
-            const dailyClasses = await tx.classRoutine.count({
-              where: { batchId: d.batchId, startsAt: { gte: dayStart, lt: dayEnd } },
-            });
-            check(dailyClasses < 3, 409, "This batch already has three classes on that day");
-          }
           const conflict = await tx.classRoutine.findFirst({
             where: {
               id: target ? { not: target } : undefined,

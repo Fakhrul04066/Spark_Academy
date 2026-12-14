@@ -52,6 +52,11 @@ test("an assigned admin switches workspaces and records a class as teacher", asy
     await expect(page).toHaveURL(/\/teacher$/);
     await page.getByRole("button", { name: "Switch to day mode" }).click();
     await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "day");
+    await expect(page.locator(".sidebar nav a").first()).toHaveCSS("color", "rgb(21, 36, 57)");
+    const wordmark = page.locator(".sidebar .site-wordmark");
+    await expect(wordmark).toHaveCSS("background-color", "rgb(20, 20, 20)");
+    await expect.poll(() => wordmark.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
     const { data: catalog } = await (await teacherCatalog).json();
     expect(catalog.batches.map(({ id }: { id: string }) => id)).toEqual([batch.id]);
     expect(catalog.subjects.map(({ id }: { id: string }) => id)).toEqual([subject.id]);

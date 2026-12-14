@@ -2072,6 +2072,7 @@ body {
 
 .app-shell[data-theme="day"] {
   --site-page-background: #f4f7fa;
+  --public-canvas: var(--site-surface);
   --site-nav-background: #fff;
   --site-surface: #fff;
   --site-surface-raised: #edf2f7;
@@ -2081,6 +2082,52 @@ body {
   --site-muted: #40546b;
   --site-accent: #075b68;
   color-scheme: light;
+}
+
+.app-shell[data-theme="day"] .sidebar .brand .site-wordmark {
+  background: #141414;
+  border-color: #24324a;
+  flex: none;
+}
+
+.app-shell[data-theme="day"] .sidebar nav a {
+  color: var(--site-text);
+}
+
+.app-shell[data-theme="day"] .sidebar nav a:hover {
+  color: var(--site-text);
+  background: var(--site-surface-raised);
+}
+
+.app-shell[data-theme="day"] .sidebar nav a.active {
+  color: #123f2c;
+  background: #dcefe4;
+  border-color: #a3c9b2;
+}
+
+.app-shell[data-theme="day"] :is(.desk-inline-error, .revision-date.is-overdue small) {
+  color: #9d2436;
+}
+
+.app-shell[data-theme="day"] .desk-question-list .desk-answered {
+  color: var(--site-accent);
+}
+
+.app-shell[data-theme="day"] .sq-filters button[aria-pressed="true"] {
+  color: #fff;
+}
+
+.app-shell[data-theme="day"] .sq-answer {
+  background: #e5f2eb;
+  color: #153b29;
+}
+
+.app-shell[data-theme="day"] :is(.sq-answer strong, .sq-compose legend) {
+  color: #17603b;
+}
+
+.app-shell[data-theme="day"] .content .text-slate-400 {
+  color: var(--site-muted);
 }
 
 .app-shell .content {

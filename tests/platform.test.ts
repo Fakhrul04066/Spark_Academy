@@ -249,6 +249,9 @@ describe("Database-backed permissions and workflows", () => {
     expect(await getData(f.teacher, "routines", new URLSearchParams({ batchId: f.batch })))
       .toEqual([expect.objectContaining({ id: routine.id, teacherId: f.teacher.id, subject: name })]);
     expect(await getData(f.otherTeacher, "routines", new URLSearchParams())).toEqual([]);
+    await expect(mutate(f.admin, "routines", "POST", { ...payload, teacherId: f.admin.id }))
+      .rejects.toMatchObject({ status: 409 });
+    expect(await db.teacherAssignment.count({ where: { userId: f.admin.id, batchId: f.batch } })).toBe(0);
     const slot = (hour: number) => ({
       ...payload,
       startsAt: `2027-01-12T${hour}:00:00.000Z`,

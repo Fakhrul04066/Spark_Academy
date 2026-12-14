@@ -208,7 +208,10 @@ export async function getData(
               : {},
         include: { chapters: true },
       });
-      const batches = await db.batch.findMany({ where: { id: { in: ids } } });
+      const batches = await db.batch.findMany({
+        where: { id: { in: ids } },
+        include: { curriculum: { select: { subjectId: true } } },
+      });
       const teachers = await db.user.findMany({
         where: {
           active: true,
@@ -246,6 +249,7 @@ export async function getData(
       }) : [];
       return {
         subjects, batches, teachers, students, attendanceAssignments, routineAssignments,
+        routineSelf: u.role === "ADMIN" ? { id: u.id, name: u.name } : null,
         assignmentCandidates: assignmentCandidates.map(({ id, name, role }) => ({
           id, name: role === "ADMIN" ? `${name} (Admin)` : name,
         })),
@@ -1676,20 +1680,42 @@ export async function mutate(
         400,
         "End time must follow start time",
       );
-      check(
-        await db.teacherAssignment.findFirst({
-          where: {
-            userId: d.teacherId,
-            batchId: d.batchId,
-            subject: { name: { equals: d.subject, mode: "insensitive" } },
-            user: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
-          },
-        }),
-        400,
-        "Assign this subject and batch to the teacher first",
-      );
       result = await db.$transaction(
         async (tx) => {
+          const existingAssignment = await tx.teacherAssignment.findFirst({
+            where: {
+              userId: d.teacherId,
+              batchId: d.batchId,
+              subject: { name: { equals: d.subject, mode: "insensitive" } },
+              user: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
+            },
+            select: { subject: { select: { name: true } } },
+          });
+          if (existingAssignment) {
+            d.subject = existingAssignment.subject.name;
+          } else {
+            check(d.teacherId === u.id, 400, "Assign this subject and batch to the teacher first");
+            const batch = await tx.batch.findUniqueOrThrow({
+              where: { id: d.batchId },
+              select: { curriculum: { select: { subjectId: true } } },
+            });
+            const subjects = batch.curriculum.map(({ subjectId }) => subjectId);
+            const subject = await tx.subject.findFirst({
+              where: {
+                name: { equals: d.subject, mode: "insensitive" },
+                ...(subjects.length ? { id: { in: subjects } } : {}),
+              },
+              orderBy: { id: "asc" },
+            });
+            check(subject, 400, "Choose a subject for this batch");
+            const assignment = { userId: u.id, batchId: d.batchId, subjectId: subject.id };
+            await tx.teacherAssignment.upsert({
+              where: { userId_batchId_subjectId: assignment },
+              create: assignment,
+              update: {},
+            });
+            d.subject = subject.name;
+          }
           const conflict = await tx.classRoutine.findFirst({
             where: {
               id: target ? { not: target } : undefined,

@@ -38,12 +38,23 @@ test("an assigned admin switches workspaces and records a class as teacher", asy
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(page).toHaveURL(/\/admin$/);
     expect((await page.request.get("/api/catalog?workspace=teacher")).status()).toBe(403);
-    const assignment = await page.request.post("/api/assignments", {
-      headers, data: { userId: admin.id, batchId: batch.id, subjectId: subject.id },
-    });
-    expect(assignment.status()).toBe(201);
-    await page.reload();
+    await page.goto("/admin/routines");
+    await page.getByRole("button", { name: "Add class" }).click();
+    await page.getByLabel("Batch", { exact: true }).selectOption(batch.id);
+    await page.getByLabel("Subject", { exact: true }).selectOption(subject.name);
+    await page.getByLabel("Teacher", { exact: true }).selectOption({ label: admin.name + " (You)" });
+    await page.getByLabel("Classroom / delivery mode").fill("Room 1");
+    await page.getByLabel("Start (your device time)").fill("2027-01-20T10:00");
+    await page.getByLabel("End (your device time)").fill("2027-01-20T11:00");
+    const routine = page.waitForResponse((response) =>
+      response.request().method() === "POST" && response.url().endsWith("/api/routines"));
+    await page.getByRole("button", { name: "Save record" }).click();
+    expect((await routine).status()).toBe(201);
+    await expect.poll(() => db.teacherAssignment.count({
+      where: { userId: admin.id, batchId: batch.id, subjectId: subject.id },
+    })).toBe(1);
     const teacherLink = page.getByRole("link", { name: "Switch to Teacher Dashboard" });
+    await expect(teacherLink).toBeAttached();
     if (!await teacherLink.isVisible())
       await page.getByRole("button", { name: "Toggle navigation" }).click();
     const teacherCatalog = page.waitForResponse((response) =>
@@ -100,6 +111,8 @@ test("an assigned admin switches workspaces and records a class as teacher", asy
     const ledger = await page.request.get("/api/teacher-payments?teacherId=" + admin.id);
     expect((await ledger.json()).data.classCount).toBe(1);
   } finally {
+    await db.classRoutine.deleteMany({ where: { batchId: batch.id } });
+    await db.notification.deleteMany({ where: { userId: student.id } });
     await db.attendanceRecord.deleteMany({ where: { userId: student.id } });
     await db.attendanceSession.deleteMany({ where: { batchId: batch.id } });
     await db.teacherClassRecord.deleteMany({ where: { teacherId: admin.id } });

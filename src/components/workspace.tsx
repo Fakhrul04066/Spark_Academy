@@ -10,6 +10,7 @@ import { BLOOD_GROUPS } from "@/lib/profile";
 import { learningResourceTypes } from "@/lib/learning-resources";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { useCallback, useEffect, useState, useRef } from "react";
 
@@ -236,6 +237,7 @@ export function Workspace({
     [dateFilter, setDateFilter] = useState(""),
     [studentFilter, setStudentFilter] = useState("");
 
+  const router = useRouter();
   const requestId = useRef(0);
   const base = "/" + role.toLowerCase();
   const teacher = role === "TEACHER";
@@ -473,8 +475,11 @@ export function Workspace({
             catalog={catalog}
             onCancel={() => setShowForm(false)}
             onSave={async (body) => {
-              if (await act(module, editing ? "PATCH" : "POST", body))
+              if (await act(module, editing ? "PATCH" : "POST", body)) {
                 setShowForm(false);
+                if (module === "routines" && body.teacherId === catalog.routineSelf?.id)
+                  router.refresh();
+              }
             }}
           />
         ))}
@@ -1448,12 +1453,22 @@ function RecordForm({
   const choices = (source: string) => {
     if (source === "routineSubjects" || source === "routineTeachers") {
       const candidates = (catalog.routineAssignments || []).filter((assignment: Row) => assignment.batchId === routineBatch);
-      if (source === "routineSubjects")
-        return [...new Set<string>(candidates.map((assignment: Row) => assignment.subject.name))]
-          .sort().map((name) => ({ id: name, name }));
-      return (catalog.teachers || []).filter((teacher: Row) =>
+      const batch = catalog.batches?.find((item: Row) => item.id === routineBatch);
+      const curriculum = new Set<string>(batch?.curriculum?.map((item: Row) => item.subjectId));
+      const selfSubjects: Row[] = batch && catalog.routineSelf
+        ? (catalog.subjects || []).filter((item: Row) => !curriculum.size || curriculum.has(item.id))
+        : [];
+      if (source === "routineSubjects") {
+        const names = [...candidates.map((assignment: Row) => assignment.subject.name), ...selfSubjects.map(({ name }) => name)];
+        return [...new Set<string>(names)].sort().map((name) => ({ id: name, name }));
+      }
+      const self = catalog.routineSelf;
+      const teachers = (catalog.teachers || []).filter((teacher: Row) => teacher.id !== self?.id &&
         candidates.some((assignment: Row) =>
           assignment.userId === teacher.id && assignment.subject.name === routineSubject));
+      const canAssignSelf = self && (selfSubjects.some(({ name }) => name === routineSubject) ||
+        candidates.some((assignment: Row) => assignment.userId === self.id && assignment.subject.name === routineSubject));
+      return canAssignSelf ? [{ id: self.id, name: `${self.name} (You)` }, ...teachers] : teachers;
     }
     if (module === "class-records" && source === "teachers" && value?.teacher &&
       !catalog.teachers?.some((teacher: Row) => teacher.id === value.teacherId)) {

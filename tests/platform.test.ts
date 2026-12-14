@@ -249,6 +249,18 @@ describe("Database-backed permissions and workflows", () => {
     expect(await getData(f.teacher, "routines", new URLSearchParams({ batchId: f.batch })))
       .toEqual([expect.objectContaining({ id: routine.id, teacherId: f.teacher.id, subject: name })]);
     expect(await getData(f.otherTeacher, "routines", new URLSearchParams())).toEqual([]);
+    const slot = (hour: number) => ({
+      ...payload,
+      startsAt: `2027-01-12T${hour}:00:00.000Z`,
+      endsAt: `2027-01-12T${hour + 1}:00:00.000Z`,
+    });
+    await mutate(f.admin, "routines", "POST", slot(10));
+    await mutate(f.admin, "routines", "POST", slot(12));
+    await expect(mutate(f.admin, "routines", "POST", slot(14))).rejects.toMatchObject({ status: 409 });
+    await expect(mutate(f.admin, "routines", "PATCH", { ...payload, id: routine.id }))
+      .resolves.toMatchObject({ id: routine.id });
+    expect(await getData(f.student, "routines", new URLSearchParams({ date: "2027-01-12" })))
+      .toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ teacherName: f.teacher.name })));
   });
 
   it("saves a lesson with a typed chapter name in the teacher's assigned subject", async () => {

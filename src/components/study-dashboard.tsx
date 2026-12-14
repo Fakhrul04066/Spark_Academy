@@ -210,7 +210,7 @@ export function StudyDashboard({
         ))}
       </div>}
       {!admin && <div className={role === "TEACHER" ? undefined : "desk-main-grid"}>
-        <DailyRoutine catalog={catalog} base={base} student={student} apiBase={readOnly ? "/api/guardian/" : "/api/"} />
+        <DailyRoutine base={base} student={student} apiBase={readOnly ? "/api/guardian/" : "/api/"} />
         {role !== "TEACHER" && <AttendanceOverview
           summary={summary}
           percentage={data.attendance}
@@ -480,13 +480,11 @@ export function StudyDashboard({
 }
 
 function DailyRoutine({
-  catalog,
   base,
   student,
   apiBase,
 }: {
   apiBase: string;
-  catalog: Row;
   base: string;
   student: boolean;
 }) {
@@ -630,7 +628,12 @@ function DailyRoutine({
                 month: "short",
               })}
         </h3>
-        {base !== "/teacher" && <span>Dhaka time</span>}
+        <span>
+          {!loading && !error && !hasMore && routines.length > 0
+            ? `${routines.length} ${routines.length === 1 ? "class" : "classes"} · `
+            : ""}
+          Dhaka time
+        </span>
       </div>
       <div className="desk-agenda-content" aria-busy={loading}>
         {loading && !routines.length ? (
@@ -649,41 +652,33 @@ function DailyRoutine({
           </p>
         ) : routines.length ? (
           <ol className="desk-class-list">
-            {routines.map((routine) => {
-              const batch = catalog.batches?.find(
-                  (b: Row) => b.id === routine.batchId,
-                ),
-                teacher = catalog.teachers?.find(
-                  (t: Row) => t.id === routine.teacherId,
-                );
-              return (
-                <li key={routine.id}>
-                  <div className="desk-class-time">
-                    <time dateTime={routine.startsAt}>
-                      {time(routine.startsAt)}
-                    </time>
-                    <span>{time(routine.endsAt)}</span>
-                  </div>
-                  <div className="desk-class-info">
-                    <h3>{routine.subject}</h3>
-                    <p>
-                      {[batch?.name, teacher?.name].filter(Boolean).join(" · ")}
-                    </p>
-                    <span>
-                      <MapPin size={14} strokeWidth={1.5} />
-                      {routine.location}
-                    </span>
-                  </div>
-                  <span className="desk-class-state">
-                    {+new Date(routine.endsAt) <= Date.now()
-                      ? "Finished"
-                      : +new Date(routine.startsAt) <= Date.now()
-                        ? "In class"
-                        : "Scheduled"}
+            {routines.map((routine) => (
+              <li key={routine.id}>
+                <div className="desk-class-time">
+                  <time dateTime={routine.startsAt}>
+                    {time(routine.startsAt)}
+                  </time>
+                  <span>{time(routine.endsAt)}</span>
+                </div>
+                <div className="desk-class-info">
+                  <h3>{routine.subject}</h3>
+                  <p>
+                    {[routine.batch?.name, routine.teacherName ?? "Teacher name unavailable"].filter(Boolean).join(" · ")}
+                  </p>
+                  <span>
+                    <MapPin size={14} strokeWidth={1.5} />
+                    {routine.location}
                   </span>
-                </li>
-              );
-            })}
+                </div>
+                <span className="desk-class-state">
+                  {+new Date(routine.endsAt) <= Date.now()
+                    ? "Finished"
+                    : +new Date(routine.startsAt) <= Date.now()
+                      ? "In class"
+                      : "Scheduled"}
+                </span>
+              </li>
+            ))}
           </ol>
         ) : (
           <div className="desk-agenda-empty">

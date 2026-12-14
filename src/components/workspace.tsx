@@ -356,7 +356,9 @@ export function Workspace({
                 ? "A safe space for thoughtful questions and recorded answers."
                 : module === "feedback"
                   ? "Confidential feedback between students and administrators."
-                  : "Your academic information, organized and up to date."}
+                  : module === "routines"
+                    ? "Schedule up to three separate classes per batch each day."
+                    : "Your academic information, organized and up to date."}
           </p>}
         </div>
         {canCreate && (
@@ -379,7 +381,7 @@ export function Workspace({
                   ? "feedback"
                   : module === "exams"
                     ? "exam"
-                    : module === "class-records" ? "class record" : "new"}
+                    : module === "class-records" ? "class record" : module === "routines" ? "class" : "new"}
           </button>
         )}
       </div>}
@@ -1049,9 +1051,7 @@ export function Workspace({
                                   {r.batch?.name} · {when(r.startsAt)} – {when(r.endsAt)} ·
                                   Asia/Dhaka
                                 </p>
-                                {catalog.teachers?.find((teacher: Row) => teacher.id === r.teacherId)?.name && (
-                                  <p>{catalog.teachers.find((teacher: Row) => teacher.id === r.teacherId).name}</p>
-                                )}
+                                <p>{r.teacherName ?? "Teacher name unavailable"}</p>
                               </>
                             ) : module === "attendance" ? (
                               <>

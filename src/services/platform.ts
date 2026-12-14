@@ -448,7 +448,7 @@ export async function getData(
       if (batch) await academicAccess(u, batch);
       const selectedDay = params.get("date") ? day.parse(params.get("date")) : null;
       const startsAt = selectedDay ? new Date(selectedDay + "T00:00:00+06:00") : null;
-      return db.classRoutine.findMany({
+      const routines = await db.classRoutine.findMany({
         where: {
           batchId: batch || { in: ids },
           ...(u.role === "TEACHER" ? { teacherId: u.id } : {}),
@@ -463,6 +463,15 @@ export async function getData(
         skip,
         take,
       });
+      const teachers = await db.user.findMany({
+        where: { id: { in: [...new Set(routines.map((routine) => routine.teacherId))] } },
+        select: { id: true, name: true },
+      });
+      const teacherNames = new Map(teachers.map(({ id, name }) => [id, name]));
+      return routines.map((routine) => ({
+        ...routine,
+        teacherName: teacherNames.get(routine.teacherId) ?? null,
+      }));
     }
     case "exams":
       return db.exam.findMany({
@@ -1679,8 +1688,20 @@ export async function mutate(
         400,
         "Assign this subject and batch to the teacher first",
       );
+      const classDay = dhakaDate(new Date(d.startsAt));
+      const dayStart = new Date(classDay + "T00:00:00+06:00");
+      const dayEnd = new Date(+dayStart + 86_400_000);
       result = await db.$transaction(
         async (tx) => {
+          const previous = target ? await tx.classRoutine.findUnique({
+            where: { id: target }, select: { batchId: true, startsAt: true },
+          }) : null;
+          if (!previous || previous.batchId !== d.batchId || dhakaDate(previous.startsAt) !== classDay) {
+            const dailyClasses = await tx.classRoutine.count({
+              where: { batchId: d.batchId, startsAt: { gte: dayStart, lt: dayEnd } },
+            });
+            check(dailyClasses < 3, 409, "This batch already has three classes on that day");
+          }
           const conflict = await tx.classRoutine.findFirst({
             where: {
               id: target ? { not: target } : undefined,

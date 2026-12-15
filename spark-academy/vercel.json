@@ -1,0 +1,1 @@
+{"buildCommand":"if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run db:deploy; fi && npm run build","crons":[{"path":"/api/jobs","schedule":"15 18 * * *"}]}

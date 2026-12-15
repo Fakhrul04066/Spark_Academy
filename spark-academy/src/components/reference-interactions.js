@@ -10,11 +10,13 @@ export function mountReferenceLanding(root) {
   const scrollToCourses = () => one('#courses')?.scrollIntoView({behavior:'instant'});
   let category='all', grade='';
   const search=one('#courseSearch');
+  if(search)search.value=new URLSearchParams(window.location.search).get('search')||'';
   function filterCourses(){
-    const query=(search?.value||'').trim().toLowerCase();let visible=0;
+    const normalize=value=>value.toLowerCase().replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim();
+    const query=normalize(search?.value||'');let visible=0;
     all('.course-grid .course').forEach(card=>{
       const grades=(card.dataset.grade||'').split(' ');
-      const show=(!grade||grades.includes(grade))&&(!!grade||category==='all'||card.dataset.category===category)&&(!query||(card.dataset.search||'').includes(query));
+      const show=(!grade||grades.includes(grade))&&(!!grade||category==='all'||card.dataset.category===category)&&(!query||normalize(card.dataset.search||'').includes(query));
       card.hidden=!show;if(show)visible++;
     });
     one('#count').textContent=visible+' courses available';
@@ -27,7 +29,7 @@ export function mountReferenceLanding(root) {
   on(root,'click',event=>{
     const button=event.target.closest('button,a');if(!button)return;
     if(button.matches('[data-filter]')){category=button.dataset.filter;grade='';filterCourses();}
-    if(button.matches('[data-go-grade]')){grade=button.dataset.goGrade;category=grade==='hsc'?'hsc':'ssc';search.value='';filterCourses();scrollToCourses();}
+    if(button.matches('[data-go-grade]')){grade=button.dataset.goGrade;category=Number(grade)>=11?'hsc':'ssc';search.value='';filterCourses();scrollToCourses();}
     if(button.matches('[data-feature]')){all('[data-feature]').forEach(b=>{const active=b===button;b.classList.toggle('is-active',active);b.setAttribute('aria-pressed',String(active));});}
     if(button.matches('.faq-q')){
       const item=button.closest('.faq-item'),open=!item.classList.contains('open');
@@ -35,11 +37,24 @@ export function mountReferenceLanding(root) {
     }
     if(button.matches('[data-course]')){one('#programTitle').textContent=button.dataset.course;one('#courseDialog').showModal();}
     if(button.matches('#closeDialog'))one('#courseDialog').close();
-    if(button.matches('#menuBtn')){const open=one('#navlinks').classList.toggle('open');button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');}
-    if(button.closest('#navlinks')){one('#navlinks').classList.remove('open');one('#menuBtn').setAttribute('aria-expanded','false');}
   });
   on(one('#courseDialog'),'click',event=>{if(event.target===one('#courseDialog'))one('#courseDialog').close();});
   const hero=one('.storm-hero');
+  // Event-driven depth: one update per frame, no idle JavaScript animation loop.
+  let depthFrame=0,pointerX=0,pointerY=0;
+  const resetDepth=()=>{cancelAnimationFrame(depthFrame);depthFrame=0;hero?.style.removeProperty('--spark-depth-x');hero?.style.removeProperty('--spark-depth-y');};
+  on(hero,'pointermove',event=>{
+    if(event.pointerType!=='mouse'||motion.matches||hero.classList.contains('is-motion-paused'))return;
+    pointerX=event.clientX;pointerY=event.clientY;
+    if(!depthFrame)depthFrame=requestAnimationFrame(()=>{
+      depthFrame=0;if(motion.matches||document.hidden)return;
+      const rect=hero.getBoundingClientRect();
+      hero.style.setProperty('--spark-depth-x',`${((pointerX-rect.left)/rect.width-.5)*24}px`);
+      hero.style.setProperty('--spark-depth-y',`${((pointerY-rect.top)/rect.height-.5)*20}px`);
+    });
+  });
+  on(hero,'pointerleave',resetDepth);on(motion,'change',resetDepth);
+  on(document,'visibilitychange',()=>{if(document.hidden)resetDepth();});
   let heroVisible=false;
   const syncMotion=()=>hero?.classList.toggle('is-motion-paused',document.hidden||!heroVisible);
   const heroObserver=new IntersectionObserver(entries=>{heroVisible=entries[0]?.isIntersecting??false;syncMotion();});
@@ -48,7 +63,7 @@ export function mountReferenceLanding(root) {
   syncMotion();
   const stopOrbits=mountOrbits(root,on,motion);
   filterCourses();
-  return ()=>{controller.abort();heroObserver.disconnect();hero?.classList.remove('is-motion-paused');stopOrbits();one('#courseDialog')?.close();};
+  return ()=>{resetDepth();controller.abort();heroObserver.disconnect();hero?.classList.remove('is-motion-paused');stopOrbits();one('#courseDialog')?.close();};
 }
 function mountDesktopOrbits(page,on,motion){
   const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

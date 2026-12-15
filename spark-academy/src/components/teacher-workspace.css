@@ -1,0 +1,88 @@
+.app-shell[data-workspace-role="teacher"] {
+  --background: #0d0e10;
+  --foreground: #eef1f5;
+  --muted: #a9b2bf;
+  --line: #2a2f36;
+  --teacher-surface: #16191e;
+  --teacher-raised: #1d2229;
+  --teacher-accent: #86c7ee;
+  --site-page-background: var(--background);
+  --site-text: var(--foreground);
+  --site-muted: var(--muted);
+  --site-border: var(--line);
+  --site-control-border: #424a56;
+  --site-surface: var(--teacher-surface);
+  --site-surface-raised: var(--teacher-raised);
+  --site-accent: var(--teacher-accent);
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.app-shell[data-workspace-role="teacher"] > div:has(> main.content) {
+  background:
+    radial-gradient(ellipse at 94% 0%, #142c4090, transparent 560px),
+    radial-gradient(circle, #a1c4e021 0.7px, transparent 1px) 0 0 / 32px 32px,
+    var(--background);
+}
+
+.app-shell[data-workspace-role="teacher"] .content {
+  background: transparent;
+}
+
+.app-shell[data-workspace-role="teacher"] :is(.topbar, .sidebar) {
+  background: #101216;
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.app-shell[data-workspace-role="teacher"] :is(.topbar-section-name, .topbar-qa-title, .topbar .user-name strong, .page-head h1) {
+  color: var(--foreground);
+}
+
+.app-shell[data-workspace-role="teacher"] :is(.eyebrow, .page-head p, .topbar .user-name p, .footnote) {
+  color: var(--muted);
+}
+
+.app-shell[data-workspace-role="teacher"] :is(.card, .empty, .desk-panel, .sq-card, .sq-search, .sq-stats, .sq-empty, .sq-dialog) {
+  background: var(--teacher-surface);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+
+.app-shell[data-workspace-role="teacher"] :is(.input, .btn.secondary, table th, .skeleton, .bg-slate-50,
+  .desk-calendar-toolbar button, .desk-date-picker, .desk-week button:not(.is-selected),
+  .sq-search kbd, .sq-filters button:not([aria-pressed="true"]),
+  .sq-actions button:not(.sq-primary, [aria-pressed="true"]), .sq-form :is(input, select, textarea)) {
+  background: var(--teacher-raised);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+
+.app-shell[data-workspace-role="teacher"] .desk-week button.is-selected {
+  background: #234962;
+  color: #fff;
+}
+
+.app-shell[data-workspace-role="teacher"] .sidebar nav a:is(:hover, [aria-current="page"], .active) {
+  background: #182c3c;
+  border-color: #34536a;
+  color: #e1f2ff;
+}
+
+.app-shell[data-workspace-role="teacher"] :is(td, th) {
+  border-bottom-color: var(--line);
+}
+
+.app-shell[data-workspace-role="teacher"] .study-dashboard {
+  --desk-ink: var(--foreground);
+  --desk-muted: var(--muted);
+  --desk-line: var(--line);
+  --desk-accent: var(--teacher-accent);
+}
+
+.app-shell[data-workspace-role="teacher"] .sq-board {
+  --sq-border: var(--line);
+  --sq-muted: var(--muted);
+  color: var(--foreground);
+}

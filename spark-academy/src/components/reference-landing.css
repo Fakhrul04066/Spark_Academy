@@ -580,7 +580,7 @@
 }
 .spark-landing .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
   text-align: center;
 }
@@ -998,9 +998,6 @@
   .spark-landing .course-grid,
   .spark-landing .features {
     grid-template-columns: 1fr;
-  }
-  .spark-landing .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
   .spark-landing .how {
     grid-template-columns: repeat(2, 1fr);
@@ -3644,15 +3641,276 @@ html:has(.spark-landing) { scroll-behavior:auto!important; }
 .spark-landing .nav-actions>.spark-enroll {background:#175f70!important;color:#fff!important;border-color:#175f70!important;}
 .spark-landing .spark-coming-soon {background:#edf2f6!important;color:#172b40!important;border-color:#d3dfe8!important;box-shadow:none!important;}
 .spark-landing .coming-soon-wrap small {color:#465c70!important;}
-/* Spark Academy editorial landing */
-.spark-landing #home.storm-hero{background:#f3f5ef!important;padding:72px 0 0!important;overflow:hidden;color:#112e32!important}
-.spark-landing .editorial-wrap{max-width:1320px;margin:auto;padding:0 28px 72px;display:grid;grid-template-columns:1.05fr .95fr;gap:80px;align-items:center}
-.spark-landing .editorial-copy{max-width:670px}.spark-landing .editorial-eyebrow{display:inline-flex;align-items:center;gap:10px;font:700 12px Inter,sans-serif;letter-spacing:.14em;color:#326d60}.spark-landing .editorial-eyebrow span{width:8px;height:8px;border-radius:50%;background:#d7a959}
-.spark-landing .editorial-copy h1{font-size:clamp(48px,5.1vw,76px)!important;line-height:1.25!important;letter-spacing:-.035em!important;color:#102f32!important;font-weight:700!important;margin:24px 0!important}.spark-landing .editorial-copy h1 em{font-style:normal;color:#397b69}.spark-landing .editorial-dot{color:#d29c4d}.spark-landing .editorial-copy>p{max-width:510px;font-size:18px;line-height:1.85;color:#566e68;margin:0 0 32px}
-.spark-landing .editorial-actions{display:flex;align-items:center;gap:28px;flex-wrap:wrap}.spark-landing .editorial-actions a{text-decoration:none;font-weight:700;font-size:15px}.spark-landing .editorial-primary{background:#174f45;color:#fff!important;border-radius:8px;padding:16px 22px;display:inline-flex;gap:25px;align-items:center}.spark-landing .editorial-secondary{color:#244e45!important;border-bottom:1px solid #8eaaa0;padding:12px 0}.spark-landing .editorial-secondary span{margin-left:12px}
-.spark-landing .editorial-meta{border-top:1px solid #dce5dc;margin-top:48px;padding-top:22px;display:flex;align-items:center;gap:16px}.spark-landing .editorial-meta p{font-size:12px;line-height:1.6;margin:0;color:#697c75}.spark-landing .editorial-meta strong{font-weight:600;color:#26473f}.spark-landing .editorial-avatars{display:flex;padding-left:8px}.spark-landing .editorial-avatars span{display:grid;place-items:center;border:3px solid #f3f5ef;margin-left:-8px;width:38px;height:38px;border-radius:50%;background:#d6e7d8;color:#28584a;font-weight:700}.spark-landing .editorial-avatars span:nth-child(2){background:#eadac0}.spark-landing .editorial-avatars span:nth-child(3){background:#c6dfd7}
-.spark-landing .editorial-visual{background:#d9e8d9;border:1px solid #ccddce;border-radius:18px;padding:24px;box-shadow:0 22px 60px #153b2b12}.spark-landing .visual-top,.spark-landing .visual-footer,.spark-landing .visual-card-top{display:flex;justify-content:space-between;font:700 10px Inter,sans-serif;letter-spacing:.1em;color:#648078}.spark-landing .visual-intro{display:flex;align-items:center;gap:15px;margin:36px 0 24px}.spark-landing .visual-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;background:#215a4c;color:#e2efcf;font-size:25px}.spark-landing .visual-intro small{color:#648078}.spark-landing .visual-intro h2{font-size:21px!important;color:#173d34!important;margin:4px 0 0!important}.spark-landing .visual-main{background:#fffdf7;border-radius:12px;padding:28px;box-shadow:0 7px 22px #2947330b}.spark-landing .visual-main h3{font-size:32px;line-height:1.4;color:#173d34;margin:28px 0 8px}.spark-landing .visual-main p{color:#6a7f77;font-size:14px;line-height:1.7}.spark-landing .visual-subjects{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}.spark-landing .visual-subjects span{background:#edf3eb;padding:7px 12px;border-radius:5px;font:600 11px Inter,sans-serif;color:#41685a}.spark-landing .visual-bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.spark-landing .visual-bottom>div{background:#eaf2e7;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:5px;min-width:0}.spark-landing .visual-number{font:700 10px Inter;color:#b38a51;margin-bottom:8px}.spark-landing .visual-bottom strong{font-size:15px;color:#285448}.spark-landing .visual-bottom small{font-size:11px;color:#72877b}.spark-landing .visual-footer{margin-top:24px;align-items:center}.spark-landing .visual-footer span:last-child{font-size:22px;color:#7aa78b}
-.spark-landing .editorial-strip{background:#173e35;color:#d2e3d5;display:flex;justify-content:center;align-items:center;gap:28px;flex-wrap:wrap;padding:20px 24px;font-size:13px}.spark-landing .editorial-strip span{color:#a8c3b2}.spark-landing .editorial-strip strong{color:#fff;font-weight:600}.spark-landing .editorial-strip i{width:4px;height:4px;border-radius:50%;background:#cda05d}
-.spark-landing #courses .section-head,.spark-landing #features .section-head{text-align:left!important}.spark-landing #courses .section-head h2,.spark-landing #features .section-head h2{letter-spacing:0!important}.spark-landing #courses .course,.spark-landing #features .feature{border-radius:12px!important;box-shadow:none!important}.spark-landing #courses .course .cover{background:#214f43!important}.spark-landing #courses .course-grid,.spark-landing #features .features{gap:20px!important}
-@media(max-width:900px){.spark-landing #home.storm-hero{padding-top:48px!important}.spark-landing .editorial-wrap{grid-template-columns:1fr;gap:42px;padding:0 24px 48px}.spark-landing .editorial-copy h1{font-size:clamp(40px,8vw,62px)!important}.spark-landing .editorial-visual{max-width:600px;width:100%;margin:auto}.spark-landing .editorial-strip{gap:14px 20px;justify-content:flex-start}}
-@media(max-width:500px){.spark-landing .editorial-wrap{padding-inline:20px}.spark-landing .editorial-copy h1{font-size:38px!important}.spark-landing .editorial-copy>p{font-size:16px}.spark-landing .editorial-actions{gap:10px 22px}.spark-landing .editorial-meta{margin-top:32px}.spark-landing .editorial-visual{padding:16px}.spark-landing .visual-intro{margin:24px 0 16px}.spark-landing .visual-main{padding:20px}.spark-landing .visual-main h3{font-size:26px}.spark-landing .visual-bottom>div{padding:10px}.spark-landing .visual-bottom strong{font-size:13px}.spark-landing .visual-bottom small{font-size:10px}.spark-landing .editorial-strip{font-size:12px}}
+/* Landing preview: the familiar Spark layout, with a softer page background. */
+.spark-landing {--page:#f0f4f8;--surface:#f8fafc;--ink:#173047;--muted:#536a7c;--brand:#17667b;background:var(--page);}
+.spark-landing .storm-hero {background:#edf3f8!important;}
+.spark-landing .storm-courses,.spark-landing .storm-features {background:#e4f0f9!important;border:1px solid #d2e2ed!important;box-shadow:0 10px 28px rgba(27,60,88,.06)!important;}
+.spark-landing .storm-panel-head {color:#526b7f!important;letter-spacing:.08em!important;}
+.spark-landing .storm-courses h2,.spark-landing .storm-features h2 {color:#243f56!important;}
+.spark-landing .storm-panel-desc,.spark-landing .storm-subheadline {color:#526b7f!important;}
+.spark-landing .storm-course-stack .storm-course-tile {box-shadow:0 5px 16px rgba(28,57,78,.09)!important;}
+.spark-landing .storm-feature-stack .storm-feature-tile {box-shadow:0 5px 16px rgba(28,57,78,.12)!important;}
+.spark-landing .storm-course-glyph {font-size:11px!important;letter-spacing:0!important;font-weight:700!important;font-variant-numeric:tabular-nums;}
+.spark-landing .storm-join {background:#173b53!important;border-color:#173b53!important;box-shadow:none!important;}
+.spark-landing .storm-join::after {background:#173b53!important;}
+.spark-landing .storm-blackwind {display:none!important;}
+.spark-landing .section,.spark-landing .storm-about,.spark-landing .app-section {background:#f7f9fb!important;}
+.spark-landing .section.gray,.spark-landing #faq {background:#eef3f8!important;}
+.spark-landing .course,.spark-landing .feature,.spark-landing .step {border-color:#d8e2eb!important;box-shadow:0 3px 14px rgba(29,56,77,.045)!important;}
+.spark-landing .course .cover {background:#244863!important;}
+.spark-landing .course .cover::after,.spark-landing .course .cover::before {display:none!important;}
+.spark-landing .course .cover h3 {max-width:90%;}
+.spark-landing .course-info,.spark-landing .feature,.spark-landing .step {line-height:1.65;}
+.spark-landing .statband {background:#e3ebf2!important;}
+.spark-landing .stat-grid strong {color:#173047!important;}
+.spark-landing .stat-grid p {color:#536a7c!important;}
+.spark-landing .app-list>div {position:relative;padding-left:20px;line-height:1.8;}
+.spark-landing .app-list>div::before {content:'';position:absolute;left:2px;top:.68em;width:6px;height:6px;border-radius:50%;background:#37897d;}
+.spark-landing .spark-coming-soon {background:#e7eef4!important;color:#173b53!important;border:1px solid #d4e1eb!important;box-shadow:none!important;}
+.spark-landing .spark-soon-dot {display:none!important;}
+.spark-landing :is(a,button,input):focus-visible {outline:2px solid #17667b;outline-offset:3px;}
+/* Spark Academy course discovery, inspired by the reference's bold category cards. */
+.spark-landing #home.storm-hero{background:radial-gradient(ellipse at 50% 0%,#dceefb 0%,#edf4fa 48%,#f1f5f9 100%)!important;padding:78px 24px 74px!important;overflow:hidden}
+.spark-landing .spark-discover{max-width:1120px;margin:auto;text-align:center}.spark-landing .spark-discover-label{display:inline-block;color:#467088;font:700 12px Inter,sans-serif;letter-spacing:.12em}.spark-landing .spark-discover-copy h1{font-size:clamp(38px,4.5vw,64px)!important;line-height:1.3!important;letter-spacing:0!important;color:#17344e!important;margin:18px 0 8px!important;font-weight:750!important}.spark-landing .spark-discover-copy h1 span{background:linear-gradient(90deg,#146aa2,#159580);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}.spark-landing .spark-discover-copy p{font-size:19px;color:#526b7f;line-height:1.7;margin:0}
+.spark-landing .spark-grade-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;max-width:860px;margin:42px auto 32px}.spark-landing .spark-grade{appearance:none;font:inherit;cursor:pointer;background:#f9fbfd;border:1px solid #d2e2ee;border-radius:22px;padding:12px 12px 18px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#17344e;box-shadow:0 6px 20px #274a6810}.spark-landing .spark-grade:focus-visible{outline:3px solid #17758b;outline-offset:3px}.spark-landing .spark-grade-art{width:100%;height:138px;border-radius:15px;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;color:white;margin-bottom:10px}.spark-landing .spark-grade-art small{font:800 15px Inter,sans-serif;letter-spacing:.05em}.spark-landing .spark-grade-art strong{font:850 45px Inter,sans-serif;letter-spacing:-.04em}.spark-landing .spark-grade-art i{position:absolute;right:16px;bottom:13px;font-style:normal;font-size:26px}.spark-landing .spark-grade-nine .spark-grade-art{background:linear-gradient(145deg,#61c2e4,#3384ca)}.spark-landing .spark-grade-ten .spark-grade-art{background:linear-gradient(145deg,#48bdb3,#238e8c)}.spark-landing .spark-grade-eleven .spark-grade-art{background:linear-gradient(145deg,#879ee8,#596fc1)}.spark-landing .spark-grade-twelve .spark-grade-art{background:linear-gradient(145deg,#e7af67,#cf8351)}.spark-landing .spark-grade b{font-size:18px}.spark-landing .spark-grade>span:last-child{font:500 12px Inter,sans-serif;color:#62778a}.spark-landing .spark-discover-link{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 26px;background:#176b77;color:white!important;border-radius:9px;text-decoration:none;font-weight:700}
+@media(max-width:700px){.spark-landing #home.storm-hero{padding:52px 20px 48px!important}.spark-landing .spark-discover-copy h1{font-size:36px!important}.spark-landing .spark-discover-copy p{font-size:15px}.spark-landing .spark-grade-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:28px auto}.spark-landing .spark-grade{padding:8px 8px 12px;border-radius:16px}.spark-landing .spark-grade-art{height:110px;border-radius:11px}.spark-landing .spark-grade-art strong{font-size:36px}.spark-landing .spark-grade b{font-size:16px}}
+/* Lightweight Spark atmosphere: only transform and opacity animate. */
+.spark-landing #home.storm-hero{position:relative;isolation:isolate}
+.spark-landing .spark-discover{position:relative;z-index:1}
+.spark-landing .spark-atmosphere{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.spark-landing .spark-sky-orbit{position:absolute;width:min(1100px,130vw);height:530px;top:-300px;left:50%;margin-left:-550px;border:1px solid #b4d8ee;border-radius:50%;background:radial-gradient(ellipse at center,transparent 60%,#c7e4f540 74%,transparent 76%);animation:spark-sky-drift 22s ease-in-out infinite alternate}
+.spark-landing .spark-sky-lines{width:100%;height:100%;position:absolute;inset:0}
+.spark-landing .sky-bolt{animation:spark-bolt-drift 16s ease-in-out infinite alternate;transform-origin:950px 140px}
+.spark-landing .spark-glints{animation:spark-glint 7s ease-in-out infinite alternate}
+.spark-landing .spark-dots{animation:spark-glint 9s ease-in-out -3s infinite alternate}
+@keyframes spark-sky-drift{from{transform:translate3d(-18px,-8px,0) rotate(-3deg);opacity:.55}to{transform:translate3d(26px,20px,0) rotate(3deg);opacity:.9}}
+@keyframes spark-bolt-drift{from{transform:translate3d(0,0,0);opacity:.55}to{transform:translate3d(-10px,12px,0);opacity:1}}
+@keyframes spark-glint{from{opacity:.2}to{opacity:.7}}
+/* Course-specific vector artwork rather than decorative emoji. */
+.spark-landing #courses .cover{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(120deg,#193b55,#2c5b78)!important}
+.spark-landing #courses .cover h3{max-width:66%;position:relative;z-index:1;font-size:26px!important;line-height:1.2!important}
+.spark-landing #courses .cover p{position:relative;z-index:1;letter-spacing:.04em}
+.spark-landing .course-art{position:absolute;width:134px;height:120px;right:8px;bottom:6px;pointer-events:none;transform:rotate(-5deg);transition:transform 220ms ease-out}
+.spark-landing #courses .course:nth-child(2) .cover{background:linear-gradient(120deg,#1f414e,#386974)!important}
+.spark-landing #courses .course:nth-child(3) .cover{background:linear-gradient(120deg,#253b61,#42628a)!important}
+.spark-landing #courses .course:nth-child(4) .cover{background:linear-gradient(120deg,#244458,#3a6777)!important}
+.spark-landing #courses .course{transition:transform 200ms ease-out,border-color 200ms ease-out!important}
+@media(hover:hover) and (pointer:fine){
+ .spark-landing #courses .course:hover,.spark-landing #courses .course:focus-within{transform:translate3d(0,-3px,0)!important;border-color:#9ebfd3!important}
+ .spark-landing #courses .course:hover .course-art{transform:translate3d(0,-3px,0) rotate(-2deg)}
+ .spark-landing #home .spark-grade{transition:transform 200ms ease-out,border-color 200ms ease-out!important}
+ .spark-landing #home .spark-grade:hover{transform:translate3d(0,-3px,0)!important;border-color:#94bfd7}
+}
+.spark-landing .grade-artwork{width:62px;height:58px;position:absolute;right:5px;bottom:5px;pointer-events:none}
+.spark-landing .spark-grade-art strong{position:relative;z-index:1}
+/* Keep the login link stable on hover, press and keyboard focus. */
+.spark-landing header .nav .nav-actions>a.spark-login-button,
+.spark-landing header .nav .nav-actions>a.spark-login-button:is(:hover,:active,:focus,:focus-visible){background:transparent!important;background-image:none!important;color:#172b40!important;border-color:#244c66!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
+.spark-landing header .nav .nav-actions>a.spark-login-button::before,
+.spark-landing header .nav .nav-actions>a.spark-login-button::after{background:none!important;box-shadow:none!important}
+@media(max-width:700px){.spark-landing .spark-sky-orbit{left:0;margin-left:-300px;opacity:.5}.spark-landing #courses .cover h3{font-size:25px!important;max-width:65%}.spark-landing .course-art{width:116px;right:5px}.spark-landing .grade-artwork{width:50px;height:48px}}
+@media(prefers-reduced-motion:reduce){.spark-landing .spark-sky-orbit,.spark-landing .sky-bolt,.spark-landing .spark-glints,.spark-landing .spark-dots{animation:none!important}.spark-landing #courses .course,.spark-landing .course-art,.spark-landing #home .spark-grade{transition:none!important}.spark-landing #courses .course:hover,.spark-landing #home .spark-grade:hover{transform:none!important}}
+.spark-landing header .nav .nav-actions>a.spark-login-button::before,
+.spark-landing header .nav .nav-actions>a.spark-login-button::after{display:none!important;content:none!important}
+/* Readable ambient Spark branding, kept behind the course content. */
+.spark-landing #home.storm-hero{background:radial-gradient(ellipse at 28% 12%,#dceafb 0%,#eaf0fb 38%,#edf4fa 68%,#f1f5f9 100%)!important}
+.spark-landing .spark-background-brand{position:absolute;left:clamp(20px,3vw,48px);top:43%;display:flex;flex-direction:column;align-items:center;opacity:.22;animation:spark-brand-drift 14s ease-in-out infinite alternate;user-select:none}
+.spark-landing .spark-background-brand>span{font:800 30px/1 Arial,sans-serif;letter-spacing:-1px;background:linear-gradient(90deg,#008cff,#8137e8);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.spark-landing .spark-background-brand>small{font:600 10px/1.6 Arial,sans-serif;letter-spacing:4px;color:#3b4f9b;margin-left:4px}
+.spark-landing .spark-sky-orbit{border-color:#8cb8e4;background:radial-gradient(ellipse at center,transparent 59%,#b4d0f23d 72%,transparent 76%);animation-duration:16s}
+.spark-landing .spark-sky-lines{animation:spark-lines-drift 18s ease-in-out infinite alternate;}
+.spark-landing .spark-glints{animation-duration:5s}
+.spark-landing .spark-dots{animation-duration:7s}
+@keyframes spark-brand-drift{from{transform:translate3d(0,-7px,0);opacity:.16}to{transform:translate3d(9px,8px,0);opacity:.27}}
+@keyframes spark-lines-drift{from{transform:translate3d(-12px,-5px,0)}to{transform:translate3d(14px,10px,0)}}
+/* A filled login link, with no nested border or press-color change. */
+.spark-landing header .nav .nav-actions>a.spark-login-button,
+.spark-landing header .nav .nav-actions>a.spark-login-button:is(:hover,:active,:focus,:focus-visible){background:#e2edf9!important;background-image:none!important;border:0!important;outline:0!important;box-shadow:none!important;color:#203f60!important;}
+.spark-landing header .nav .nav-actions>a.spark-login-button:focus-visible{outline:2px solid #4686b5!important;outline-offset:3px!important}
+@media(max-width:1120px){.spark-landing .spark-background-brand{left:22px;top:20px}.spark-landing .spark-background-brand>span{font-size:21px}.spark-landing .spark-background-brand>small{font-size:8px;letter-spacing:2px}}
+@media(prefers-reduced-motion:reduce){.spark-landing .spark-background-brand,.spark-landing .spark-sky-lines{animation:none!important}.spark-landing .spark-background-brand{opacity:.22}}
+/* Small floating brain and SPARK label; the primary logo stays intact. */
+.spark-landing .spark-brain{display:block;width:76px;height:70px;margin-bottom:5px;animation:spark-brain-tilt 11s ease-in-out infinite alternate;transform-origin:center}
+.spark-landing .spark-background-brand>span{font-size:23px}
+.spark-landing .sky-bolt-left{animation-delay:-7s;transform-origin:142px 455px}
+.spark-landing .footer-grid .spark-contact-email{display:inline!important;overflow-wrap:anywhere}
+@keyframes spark-brain-tilt{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+@media(max-width:1120px){.spark-landing .spark-brain{width:42px;height:38px;margin-bottom:1px}.spark-landing .spark-background-brand{top:10px;left:12px}.spark-landing .spark-background-brand>span{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.spark-landing .spark-brain{animation:none!important}}
+@media(max-width:1120px){.spark-landing .spark-background-brand{top:2px}}
+/* Isolated sparks and drifting particles replace the connecting background lines. */
+.spark-landing .ambient-spark{position:absolute;color:#4d91d4;opacity:.28;pointer-events:none;animation:ambient-spark-float 12s ease-in-out infinite alternate}
+.spark-landing .ambient-spark svg{display:block;width:100%;height:100%}
+.spark-landing .ambient-spark-left{left:9%;top:55%;width:62px;height:82px;animation-delay:-6s}
+.spark-landing .ambient-spark-right{right:10%;top:8%;width:82px;height:108px}
+.spark-landing .ambient-light{position:absolute;width:440px;height:440px;border-radius:50%;background:radial-gradient(circle,#a5cdfb38 0%,#b8d8f714 45%,transparent 70%);animation:ambient-light-breathe 15s ease-in-out infinite alternate}
+.spark-landing .ambient-light-left{left:-170px;top:12%}
+.spark-landing .ambient-light-right{right:-130px;bottom:-170px;animation-delay:-7s}
+.spark-landing .ambient-twinkle{position:absolute;width:15px;height:15px;color:#4d91d4;animation:ambient-twinkle 6s ease-in-out infinite alternate}
+.spark-landing .ambient-twinkle svg{display:block;width:100%;height:100%}
+.spark-landing .ambient-twinkle-one{left:19%;top:16%;animation-delay:-2s}
+.spark-landing .ambient-twinkle-two{right:6%;top:64%;width:11px;height:11px;animation-delay:-4s}
+.spark-landing .ambient-twinkle-three{left:28%;bottom:9%;width:9px;height:9px}
+.spark-landing .ambient-particles{position:absolute;inset:0;animation:ambient-particle-rise 18s ease-in-out infinite alternate}
+.spark-landing .ambient-particles i{position:absolute;width:4px;height:4px;background:#4d91d4;border-radius:50%;opacity:.3}
+.spark-landing .ambient-particles i:nth-child(1){left:6%;top:23%}.spark-landing .ambient-particles i:nth-child(2){left:24%;top:42%;width:3px;height:3px}.spark-landing .ambient-particles i:nth-child(3){left:12%;bottom:14%}.spark-landing .ambient-particles i:nth-child(4){right:22%;top:16%}.spark-landing .ambient-particles i:nth-child(5){right:5%;top:42%;width:3px;height:3px}.spark-landing .ambient-particles i:nth-child(6){right:26%;bottom:10%}
+@keyframes ambient-spark-float{from{transform:translate3d(0,-8px,0) rotate(-3deg)}to{transform:translate3d(6px,12px,0) rotate(3deg)}}
+@keyframes ambient-light-breathe{from{opacity:.4;transform:scale(.94)}to{opacity:.8;transform:scale(1.04)}}
+@keyframes ambient-twinkle{from{opacity:.12;transform:scale(.8)}to{opacity:.55;transform:scale(1)}}
+@keyframes ambient-particle-rise{from{transform:translate3d(0,10px,0)}to{transform:translate3d(7px,-14px,0)}}
+@media(max-width:700px){.spark-landing .ambient-spark-left{left:1%;top:60%;width:40px;height:52px}.spark-landing .ambient-spark-right{right:2%;top:5%;width:48px;height:63px}.spark-landing .ambient-light{width:300px;height:300px}.spark-landing .ambient-twinkle-one{left:6%;top:9%}.spark-landing .ambient-twinkle-three{left:8%;bottom:10%}}
+@media(prefers-reduced-motion:reduce){.spark-landing .ambient-spark,.spark-landing .ambient-light,.spark-landing .ambient-twinkle,.spark-landing .ambient-particles{animation:none!important}.spark-landing .ambient-twinkle{opacity:.3}}
+/* Layered blue lightning and short, drifting light grains. */
+.spark-landing .spark-atmosphere{inset:-18px;transform:translate3d(var(--spark-depth-x,0px),var(--spark-depth-y,0px),0);transition:transform 850ms cubic-bezier(.2,.65,.3,1)}
+.spark-landing .ambient-spark{opacity:.85}
+.spark-landing .ambient-spark-left{width:170px;height:170px;left:2%;top:46%;animation-duration:14s}
+.spark-landing .ambient-spark-right{width:195px;height:195px;right:4%;top:2%;animation-duration:16s;animation-delay:-4s}
+.spark-landing .spark-satellites{transform-origin:90px 90px;animation:spark-satellite-sway 18s ease-in-out infinite alternate}
+.spark-landing .spark-charge{animation:spark-charge-glow 5s ease-in-out infinite alternate}
+.spark-landing .ambient-light-left{background:radial-gradient(circle,#90bcec42,transparent 68%);width:600px;height:600px;left:-250px;top:4%}
+.spark-landing .ambient-light-right{background:radial-gradient(circle,#a2d9ee38,transparent 68%);width:650px;height:650px;right:-270px;bottom:-240px}
+.spark-landing .spark-drifting-grains{position:absolute;inset:0;pointer-events:none}
+.spark-landing .spark-drifting-grains i{position:absolute;width:19px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#7eb7e3);opacity:0;animation:spark-grain-drift 9s ease-in-out infinite}
+.spark-landing .spark-drifting-grains i:nth-child(1){left:15%;top:27%;animation-delay:-2s}.spark-landing .spark-drifting-grains i:nth-child(2){right:18%;top:32%;animation-delay:-6s}.spark-landing .spark-drifting-grains i:nth-child(3){left:8%;bottom:14%;animation-delay:-4s}.spark-landing .spark-drifting-grains i:nth-child(4){right:9%;bottom:18%;animation-delay:-8s}
+@keyframes spark-satellite-sway{from{transform:rotate(-8deg)}to{transform:rotate(13deg)}}
+@keyframes spark-charge-glow{from{opacity:.22}to{opacity:.9}}
+@keyframes spark-grain-drift{0%,70%,100%{opacity:0;transform:translate3d(0,0,0) rotate(-40deg)}30%,45%{opacity:.6}60%{opacity:0;transform:translate3d(35px,-28px,0) rotate(-40deg)}}
+@media(max-width:700px){.spark-landing .ambient-spark-left{width:100px;height:100px;left:-25px;top:60%;opacity:.6}.spark-landing .ambient-spark-right{width:125px;height:125px;right:-16px;top:2%;opacity:.65}.spark-landing .ambient-light-left,.spark-landing .ambient-light-right{width:380px;height:380px}.spark-landing .spark-drifting-grains i{width:13px;height:2px}}
+@media(prefers-reduced-motion:reduce){.spark-landing .spark-atmosphere{transform:none;transition:none}.spark-landing .spark-satellites,.spark-landing .spark-charge,.spark-landing .spark-drifting-grains i{animation:none!important}.spark-landing .spark-drifting-grains i{display:none}}
+.spark-landing .container { width: var(--site-content-width) !important; }
+/* Small sparks stay close to the hero wordmark, away from the course cards. */
+.spark-landing .spark-name{position:relative;display:inline-block}
+.spark-landing .spark-brand-sparkles{position:absolute;inset:0;pointer-events:none;color:#5097d0}
+.spark-landing .spark-brand-sparkles svg{position:absolute;width:8px;height:10px;animation:spark-brand-flicker 6s ease-in-out infinite;opacity:.5}
+.spark-landing .spark-brand-sparkles svg:nth-child(1){left:-14px;top:-8px;animation-delay:-2s}
+.spark-landing .spark-brand-sparkles svg:nth-child(2){right:-5px;top:-16px;width:6px;height:8px;animation-delay:-4s}
+.spark-landing .spark-brand-sparkles svg:nth-child(3){left:32%;bottom:-13px;width:5px;height:7px;animation-delay:-1s}
+@keyframes spark-brand-flicker{0%,100%{opacity:.25;transform:translate3d(0,2px,0) rotate(-8deg)}50%{opacity:.7;transform:translate3d(3px,-3px,0) rotate(8deg)}}
+.spark-landing .footer-grid .spark-contact-phone{display:inline!important}
+.spark-landing .program-contact{margin:0 0 24px;padding:18px 0;border-top:1px solid #d8e2ec;border-bottom:1px solid #d8e2ec;text-align:left}
+.spark-landing .program-contact h3{font-size:17px;line-height:1.5;margin:0 0 4px;color:#17344e}
+.spark-landing .program-contact>p{font-size:14px;margin:0 0 14px}
+.spark-landing .program-contact dl{display:grid;gap:12px;margin:0;font-size:14px;line-height:1.6}
+.spark-landing .program-contact dl>div{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px}
+.spark-landing .program-contact dt{color:#526b7f}
+.spark-landing .program-contact dd{margin:0;min-width:0;overflow-wrap:anywhere;color:#17344e}
+.spark-landing .program-contact a{color:#17677b;text-decoration:underline;text-underline-offset:3px}
+.spark-landing .program-dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
+@media(max-width:480px){.spark-landing .program-dialog{padding:26px 20px}.spark-landing .program-contact dl>div{grid-template-columns:44px minmax(0,1fr);gap:8px}}
+@media(prefers-reduced-motion:reduce){.spark-landing .spark-brand-sparkles svg{animation:none!important;opacity:.4}}
+
+.spark-landing,
+.spark-landing #home.storm-hero,
+.spark-landing .section,
+.spark-landing .section.gray,
+.spark-landing .storm-about,
+.spark-landing .app-section,
+.spark-landing #faq {
+  background: var(--site-page-background) !important;
+}
+
+.spark-landing footer {
+  background: var(--public-canvas) !important;
+}
+
+.spark-landing .spark-discover-copy h1 {
+  color: #fff !important;
+  font-size: 1.875rem !important;
+}
+
+.spark-landing .spark-discover-copy h1 span {
+  background-image: none;
+  -webkit-text-fill-color: currentColor;
+  color: #8bd5e0;
+}
+
+.spark-landing .section-head h2,
+.spark-landing .section-head h2 span,
+.spark-landing #faq .section-head h2,
+.spark-landing #faq .section-head h2 span,
+.spark-landing .storm-about h2,
+.spark-landing .app-grid h2,
+.spark-landing .app-grid h2 span {
+  color: #f7f9ff !important;
+  font-size: 1.25rem;
+  letter-spacing: normal;
+}
+
+.spark-landing .spark-discover-label,
+.spark-landing .spark-discover-copy p,
+.spark-landing .section-head .kicker,
+.spark-landing .section-head p,
+.spark-landing #courses .course-tools #count,
+.spark-landing #noCourses,
+.spark-landing .storm-about .kicker,
+.spark-landing .storm-about p,
+.spark-landing .app-grid > div:first-child > :is(.kicker, p),
+.spark-landing .app-list,
+.spark-landing .coming-soon-wrap small {
+  color: #aab6d8 !important;
+}
+
+.spark-landing .storm-about a,
+.spark-landing .storm-about h2 span {
+  color: #8bd5e0 !important;
+}
+
+.spark-landing .spark-discover-copy p,
+.spark-landing .section-head p {
+  font-size: .875rem;
+}
+
+.spark-landing :is(.spark-grade, .course, .feature, .step, .statband, .phone, .program-dialog),
+.spark-landing #faq :is(.faq-item, .faq-q, .faq-a) {
+  background: var(--site-surface) !important;
+  border-color: var(--site-border) !important;
+  color: var(--site-text) !important;
+  box-shadow: none !important;
+}
+
+.spark-landing :is(.spark-grade, .course-info, .feature, .step, .phone-content) :is(h3, h4),
+.spark-landing :is(.phone-content, .phone-tiles div, .stat-grid strong, .program-contact dd, .program-contact h3),
+.spark-landing .program-dialog h2 {
+  color: var(--site-text) !important;
+}
+
+.spark-landing .program-dialog h2 {
+  -webkit-text-fill-color: currentColor !important;
+}
+
+.spark-landing :is(.spark-grade > span:last-child, .course-info p, .feature p, .step p, .stat-grid p,
+  .phone-tiles small, .phone-content > small, .program-contact dt, .program-dialog p) {
+  color: var(--site-muted) !important;
+}
+
+.spark-landing :is(.textlink, .course-bottom a, .course-bottom small, .step .num, .program-dialog .kicker, .program-contact a),
+.spark-landing #faq .faq-q span {
+  color: var(--site-accent) !important;
+}
+
+.spark-landing :is(.pill, .tags span, .spark-coming-soon, .phone-progress, .program-dialog .modal-close, .cta .btn),
+.spark-landing #faq :is(.faq-q:hover, .faq-item.open .faq-q) {
+  background: var(--site-surface-raised) !important;
+  border-color: var(--site-border) !important;
+  color: var(--site-text) !important;
+}
+
+.spark-landing .pill.active {
+  background: #173b53 !important;
+  border-color: var(--site-accent) !important;
+}
+
+.spark-landing :is(.program-contact, .phone-tiles div) {
+  border-color: var(--site-border);
+}
+
+.spark-landing :is(a, button, input):focus-visible,
+.spark-landing #faq .faq-q:focus-visible {
+  outline-color: var(--site-accent);
+}
+
+@media (max-width: 700px) {
+  .spark-landing .spark-discover-copy h1 {
+    font-size: 1.25rem !important;
+  }
+}

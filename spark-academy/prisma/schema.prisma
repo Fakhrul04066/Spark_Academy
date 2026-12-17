@@ -45,6 +45,7 @@ model QaBookmark {
 }
 
 model User {
+  giftSpin         GiftSpin?
   qaDiscussionComments QaDiscussionComment[]
   qaThreadFollowUps QaThreadFollowUp[]
   qaSignals QaQuestionSignal[]
@@ -89,6 +90,21 @@ model User {
   audio            AudioAttachment[]
   audit            AuditLog[]
   fees             StudentFee[]
+}
+
+model GiftSpin {
+  userId     String    @id
+  eligibleAt DateTime  @db.Timestamptz(3)
+  prize      String?
+  claimedAt  DateTime? @db.Timestamptz(3)
+  batchId    String?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GiftSpinBlock {
+  id             Int @id
+  discountSlot   Int
+  spins          Int @default(0)
 }
 
 model StudentFee {
@@ -141,6 +157,8 @@ model Enrollment {
   id      String @id @default(cuid())
   userId  String
   batchId String
+  subjectIds String[] @default([])
+  restrictSubjects Boolean @default(false)
   user    User   @relation(fields: [userId], references: [id], onDelete: Restrict)
   batch   Batch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
 
@@ -430,6 +448,7 @@ model QuestionReply {
 }
 
 model AudioAttachment {
+  data      QaAttachmentData?
   qaImage QaQuestionImage?
   id        String             @id @default(cuid())
   ownerId   String
@@ -441,6 +460,12 @@ model AudioAttachment {
   question  AnonymousQuestion? @relation("QuestionAudio")
   reply     QuestionReply?     @relation("ReplyAudio")
   imageQuestion AnonymousQuestion? @relation("QuestionImage")
+}
+
+model QaAttachmentData {
+  attachmentId String @id
+  content      Bytes
+  attachment   AudioAttachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
 }
 
 model RevisionTopic {

@@ -7,6 +7,8 @@ import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
 import { BillingAdmin } from "@/components/billing";
 import { TeacherPayments } from "@/components/teacher-payments";
+import { GiftWinners } from "@/components/gift-spin";
+import { registerGiftEligibility } from "@/services/gift-spin";
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -19,6 +21,7 @@ export default async function Page({
   const user = await currentUser();
   if (!user) redirect("/login");
   if (user.role !== key) redirect("/" + user.role.toLowerCase());
+  if (key === "STUDENT") await registerGiftEligibility(user.id);
   const module = section?.[0] || "dashboard";
   if (key === "TEACHER" && module === "subjects") redirect("/teacher/profile");
   if (!navigation[key].some(([k]) => k === module) && module !== "attempt")
@@ -30,6 +33,7 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
+      {key === "ADMIN" && module === "dashboard" && <GiftWinners />}
       {module === "payments" && key === "ADMIN" ? <BillingAdmin students={await db.user.findMany({
         where: { role: "STUDENT" }, orderBy: { name: "asc" }, select: { id: true, name: true, studentCode: true, email: true },
       })} /> : module === "teacher-payments" ? <TeacherPayments teachers={key === "ADMIN" ? await db.user.findMany({

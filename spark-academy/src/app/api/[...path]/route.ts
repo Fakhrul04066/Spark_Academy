@@ -166,9 +166,12 @@ async function handler(req: Request, ctx: Context) {
           400,
           "Use a valid PNG, JPEG or WebP image",
         );
-        const key = await uploadAvatar(bytes, f.type);
+        const databaseStorage = process.env.STORAGE_MODE !== "local" &&
+          !process.env.S3_BUCKET && !process.env.S3_ACCESS_KEY_ID && !process.env.S3_SECRET_ACCESS_KEY;
+        const key = databaseStorage ? `database/${randomBytes(24).toString("hex")}` : await uploadAvatar(bytes, f.type);
         const attachment = await db.audioAttachment.create({
-          data: { ownerId: u.id, key, mime: f.type, bytes: bytes.length },
+          data: { ownerId: u.id, key, mime: f.type, bytes: bytes.length,
+            ...(databaseStorage ? { data: { create: { content: bytes } } } : {}) },
           select: { id: true },
         });
         return Response.json({ data: attachment }, { status: 201 });
@@ -187,6 +190,12 @@ async function handler(req: Request, ctx: Context) {
       if (u.role !== "ADMIN" && attachment.ownerId !== u.id) {
         check(question);
         await checkQaMedia(u, question);
+      }
+      if (attachment.key.startsWith("database/")) {
+        const data = await db.qaAttachmentData.findUniqueOrThrow({ where: { attachmentId: attachment.id } });
+        return new Response(new Uint8Array(data.content), {
+          headers: { "Content-Type": attachment.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+        });
       }
       const local = await localAvatar(attachment.key);
       if (local)
@@ -305,9 +314,12 @@ async function handler(req: Request, ctx: Context) {
           (mime === "audio/mpeg" &&
             (bytes.subarray(0, 3).toString() === "ID3" || bytes[0] === 255));
         check(valid, 400, "Audio content does not match its declared type");
-        const key = await uploadAudio(bytes, mime);
+        const databaseStorage = process.env.STORAGE_MODE !== "local" &&
+          !process.env.S3_BUCKET && !process.env.S3_ACCESS_KEY_ID && !process.env.S3_SECRET_ACCESS_KEY;
+        const key = databaseStorage ? `database/${randomBytes(24).toString("hex")}` : await uploadAudio(bytes, mime);
         const a = await db.audioAttachment.create({
-          data: { ownerId: u.id, key, mime, bytes: bytes.length },
+          data: { ownerId: u.id, key, mime, bytes: bytes.length,
+            ...(databaseStorage ? { data: { create: { content: bytes } } } : {}) },
           select: { id: true },
         });
         return Response.json({ data: a }, { status: 201 });
@@ -326,6 +338,15 @@ async function handler(req: Request, ctx: Context) {
       if (u.role !== "ADMIN" && a.ownerId !== u.id) {
         check(q);
         await checkQaMedia(u, q);
+      }
+      if (a.key.startsWith("database/")) {
+        if (url.searchParams.get("stream") !== "1")
+          return Response.json({ data: { url: `/api/audio/${a.id}?stream=1` } },
+            { headers: { "Cache-Control": "private, no-store" } });
+        const data = await db.qaAttachmentData.findUniqueOrThrow({ where: { attachmentId: a.id } });
+        return new Response(new Uint8Array(data.content), {
+          headers: { "Content-Type": a.mime, "Cache-Control": "private, no-store", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" },
+        });
       }
       const local = await localAudio(a.key);
       if (local) {

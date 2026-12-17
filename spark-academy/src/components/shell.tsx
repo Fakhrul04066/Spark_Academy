@@ -21,6 +21,7 @@ import {
   Moon,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
+import { GiftSpin } from "./gift-spin";
 const icons: Record<string, typeof BookOpen> = {
   dashboard: LayoutDashboard,
   exams: ClipboardCheck,
@@ -80,6 +81,7 @@ export function Shell({
     : navigation[role].find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
   return (
     <div className="app-shell" data-workspace-role={role.toLowerCase()} data-theme={theme} lang="en">
+      {role === "STUDENT" && <GiftSpin />}
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <Brand />
         <button

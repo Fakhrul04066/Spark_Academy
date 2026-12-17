@@ -1,0 +1,13 @@
+CREATE TABLE "GiftSpin" (
+  "userId" TEXT NOT NULL PRIMARY KEY,
+  "eligibleAt" TIMESTAMPTZ(3) NOT NULL,
+  "prize" TEXT,
+  "claimedAt" TIMESTAMPTZ(3),
+  "batchId" TEXT,
+  CONSTRAINT "GiftSpin_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE TABLE "GiftSpinBlock" (
+  "id" INTEGER NOT NULL PRIMARY KEY,
+  "discountSlot" INTEGER NOT NULL,
+  "spins" INTEGER NOT NULL DEFAULT 0
+);

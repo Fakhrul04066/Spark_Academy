@@ -6,6 +6,7 @@ import { GoogleSignInError, resolveGoogleStudent } from "@/services/google-signi
 import { compare } from "bcryptjs";
 import { db } from "./db";
 import { check, limit, hashToken } from "./security";
+import { registerGiftEligibility } from "@/services/gift-spin";
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
   pages: { signIn: "/login", error: "/login" },
@@ -92,10 +93,12 @@ export const authOptions: NextAuthOptions = {
         token.version = local.sessionVersion;
         token.name = local.name;
         token.email = local.email;
+        await registerGiftEligibility(local.id);
         delete token.picture;
         return token;
       }
       if (user) {
+        await registerGiftEligibility(user.id);
         token.uid = user.id;
         token.version = (user as unknown as { version: number }).version;
       }

@@ -2234,6 +2234,18 @@ body {
 
 .app-shell .card { border-radius: 12px; }
 
+.app-shell .audio-box {
+  background: var(--site-surface-raised);
+  border-color: var(--site-control-border);
+  color: var(--site-text);
+}
+.app-shell .audio-box strong {
+  color: var(--site-text);
+}
+.app-shell .audio-box .footnote {
+  color: var(--site-muted);
+}
+
 .app-shell :is(.input, .btn.secondary, .skeleton, .bg-slate-50),
 .app-shell table th {
   background: var(--site-surface-raised);

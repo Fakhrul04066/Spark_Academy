@@ -32,10 +32,12 @@ async function questionsUsed(userId: string, now: Date, tx: Prisma.TransactionCl
   return tx.anonymousQuestion.count({ where });
 }
 
-async function reserveQaQuestion(tx: Prisma.TransactionClient, userId: string, batchId: string) {
+async function reserveQaQuestion(tx: Prisma.TransactionClient, userId: string, batchId: string, subjectId: string) {
   await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
   const now = new Date();
   check((await activeBatches(userId, now, tx)).includes(batchId), 403, "Active Q&A access is required for this batch.");
+  const enrollment = await tx.enrollment.findUnique({ where: { userId_batchId: { userId, batchId } }, select: { restrictSubjects: true, subjectIds: true } });
+  if (enrollment?.restrictSubjects) check(enrollment.subjectIds.includes(subjectId), 403, "This subject is not included in your enrollment.");
   check(await questionsUsed(userId, now, tx) < MONTHLY_LIMIT, 429, "You have used all 30 questions for this month.");
   return now;
 }
@@ -46,7 +48,7 @@ export async function createQaQuestion(
   imageIds: string[] = [],
 ) {
   return db.$transaction(async (tx) => {
-    const now = await reserveQaQuestion(tx, userId, data.batchId);
+    const now = await reserveQaQuestion(tx, userId, data.batchId, data.subjectId);
     if (data.qaChapterId) check(await tx.chapter.findFirst({
       where: { id: data.qaChapterId, subjectId: data.subjectId }, select: { id: true },
     }), 400, "Select a chapter for this subject.");
@@ -102,15 +104,19 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const admin = u.role === "ADMIN";
   const now = new Date();
   const batchIds = student ? await activeBatches(u.id, now) : [];
-  const [batches, subjects] = await Promise.all([
+  const [batches, subjects, enrollments] = await Promise.all([
     db.batch.findMany({ where: { id: { in: batchIds } }, orderBy: { name: "asc" },
       select: { id: true, name: true, className: true } }),
     db.subject.findMany({ orderBy: { name: "asc" },
       select: { id: true, name: true, chapters: { orderBy: { name: "asc" }, select: { id: true, name: true } } } }),
+    student ? db.enrollment.findMany({ where: { userId: u.id }, select: { batchId: true, restrictSubjects: true, subjectIds: true } }) : Promise.resolve([]),
   ]);
-  const assignments = batches.flatMap((batch) => subjects.map((subject) => ({
-    batchId: batch.id, subjectId: subject.id, batch, subject,
-  })));
+  const assignments = batches.flatMap((batch) => {
+    const enrollment = enrollments.find((item) => item.batchId === batch.id);
+    return subjects.filter((subject) => !enrollment?.restrictSubjects || enrollment.subjectIds.includes(subject.id))
+      .map((subject) => ({ batchId: batch.id, subjectId: subject.id, batch, subject }));
+  });
+  const visibleSubjects = student ? subjects.filter((subject) => assignments.some((item) => item.subjectId === subject.id)) : subjects;
   const own = { userId: u.id };
   const visible: Prisma.AnonymousQuestionWhereInput = student
     ? { OR: [own, classQuestions(batchIds)] }
@@ -161,7 +167,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   ]);
   return {
     assignments,
-    subjects: subjects.map(({ id, name }) => ({ id, name })),
+    subjects: visibleSubjects.map(({ id, name }) => ({ id, name })),
     active: student && batchIds.length > 0,
     remaining: Math.max(0, MONTHLY_LIMIT - used),
     used,

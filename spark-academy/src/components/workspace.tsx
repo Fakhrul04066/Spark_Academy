@@ -1143,6 +1143,7 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
+                                {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? (catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id)).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
                                 {r.active !== undefined && (
                                   <span className="status mt-3">
                                     {r.active ? "Active" : "Inactive"}
@@ -1164,6 +1165,12 @@ export function Workspace({
                                   Edit details
                                 </button>
                               )}
+                            {role === "ADMIN" && module === "students" && (
+                              <button className="btn danger small mt-4" onClick={() => {
+                                if (confirm(`Permanently delete ${r.name} (${r.email})? This removes the account and its enrollments. Students with related history cannot be deleted.`))
+                                  void act("students", "DELETE", { id: r.id });
+                              }}>Delete account</button>
+                            )}
                             {role === "ADMIN" &&
                               ["students", "teachers"].includes(module) && (
                                 <button
@@ -1198,7 +1205,7 @@ export function Workspace({
                                 "assignments",
                               ].includes(module) && (
                                 <div className="flex mt-4 border-t border-slate-100 pt-4">
-                                  {!["enrollments", "assignments"].includes(
+                                  {!["assignments"].includes(
                                     module,
                                   ) && (
                                     <button
@@ -1461,6 +1468,10 @@ function RecordForm({
           if (f.type === "datetime-local") v = new Date(v).toISOString();
           body[f.key] = v;
         }
+        if (module === "enrollments") {
+          body.subjectIds = fd.getAll("subjectIds").map(String);
+          if (!body.subjectIds.length) { setError("Choose at least one subject."); setBusy(false); return; }
+        }
         if (value) body.id = value.id;
         if (module === "revision" && fd.get("revisionPlan") === "custom")
           body.dueDates = fd.getAll("dueDates").map(String);
@@ -1484,6 +1495,7 @@ function RecordForm({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
+      {module === "enrollments" && <fieldset className="mb-4"><legend>Subjects for this student</legend><p className="muted">Choose the subjects the student studies in this batch.</p><div className="flex flex-wrap gap-3">{(catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} defaultChecked={value ? (!value.restrictSubjects || value.subjectIds?.includes(subject.id)) : false} /> {subject.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (
           <label className="label" key={f.key}>

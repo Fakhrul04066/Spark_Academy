@@ -1,0 +1,1 @@
+ALTER TABLE "Enrollment" ADD COLUMN "subjectIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[], ADD COLUMN "restrictSubjects" BOOLEAN NOT NULL DEFAULT false;

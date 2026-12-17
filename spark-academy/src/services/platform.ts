@@ -60,7 +60,7 @@ const fields = {
   batches: z.object({ name: str, className: str }).strict(),
   subjects: z.object({ name: str }).strict(),
   chapters: z.object({ name: str, subjectId: id }).strict(),
-  enrollments: z.object({ userId: id, batchId: id }).strict(),
+  enrollments: z.object({ userId: id, batchId: id, subjectIds: z.array(id).min(1).max(200) }).strict(),
   assignments: z.object({ userId: id, batchId: id, subjectId: id }).strict(),
   lessons: z
     .object({
@@ -826,7 +826,7 @@ export async function mutate(
     "fee-charges": ["POST"],
     "fee-payments": ["POST"],
     profile: ["PATCH"],
-    students: ["POST", "PATCH"],
+    students: ["POST", "PATCH", "DELETE"],
     teachers: ["POST", "PATCH"],
     progress: ["POST"],
     attendance: ["POST"],
@@ -841,7 +841,7 @@ export async function mutate(
     batches: ["POST", "PATCH", "DELETE"],
     subjects: ["POST", "PATCH", "DELETE"],
     chapters: ["POST", "PATCH", "DELETE"],
-    enrollments: ["POST", "DELETE"],
+    enrollments: ["POST", "PATCH", "DELETE"],
     assignments: ["POST", "DELETE"],
     lessons: ["POST", "PATCH", "DELETE"],
     resources: ["POST", "PATCH", "DELETE"],
@@ -914,6 +914,25 @@ export async function mutate(
   }
   if (resource === "students" || resource === "teachers") {
     check(u.role === "ADMIN");
+    if (method === "DELETE") {
+      check(resource === "students", 405, "Only student accounts can be deleted here.");
+      const { id: studentId } = z.object({ id }).strict().parse(body);
+      try {
+        await db.$transaction(async (tx) => {
+          const student = await tx.user.findUnique({ where: { id: studentId }, select: { role: true } });
+          check(student?.role === "STUDENT", 404, "Student account not found.");
+          await tx.enrollment.deleteMany({ where: { userId: studentId } });
+          await tx.user.delete({ where: { id: studentId } });
+          await tx.auditLog.create({ data: { actorId: u.id, action: "account.delete", resource: studentId } });
+        });
+      } catch (error) {
+        if ((error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") ||
+            (error instanceof Error && /violates RESTRICT setting of foreign key constraint/.test(error.message)))
+          throw new HttpError(409, "This student has related history and cannot be deleted. Deactivate the account instead.");
+        throw error;
+      }
+      return { saved: true };
+    }
     const teacherCode =
       resource === "teachers"
         ? z.string().trim().max(100).transform((value) => value || null).optional()
@@ -1478,6 +1497,7 @@ export async function mutate(
   }
   if (resource === "enrollments") {
     const d = fields.enrollments.parse(data);
+    check(new Set(d.subjectIds).size === d.subjectIds.length && await db.subject.count({ where: { id: { in: d.subjectIds } } }) === d.subjectIds.length, 400, "Choose valid subjects.");
     check(
       (await db.user.findUniqueOrThrow({ where: { id: d.userId } })).role ===
         "STUDENT",
@@ -1518,9 +1538,9 @@ export async function mutate(
       break;
     }
     case "enrollments":
-      result = await db.enrollment.create({
-        data: fields.enrollments.parse(data),
-      });
+      result = target
+        ? await db.enrollment.update({ where: { id: target }, data: { ...fields.enrollments.parse(data), restrictSubjects: true } })
+        : await db.enrollment.create({ data: { ...fields.enrollments.parse(data), restrictSubjects: true } });
       break;
     case "assignments":
       result = await db.teacherAssignment.create({

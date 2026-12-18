@@ -25,12 +25,15 @@ import {
   Users,
   Clock,
   Download,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { navigation } from "@/lib/navigation";
 
 import { dhakaDate } from "@/lib/domain";
-import { defaultRevisionDates, defaultRevisionOffsets } from "@/lib/dashboard";
+import { defaultRevisionDates, defaultRevisionOffsets, moveDay, weekDays } from "@/lib/dashboard";
+import routineCalendarStyles from "./routine-calendar.module.css";
 
 import { VoiceRecorder, PrivateAudio } from "./voice-recorder";
 
@@ -102,8 +105,6 @@ const forms: Record<string, Field[]> = {
 
   assignments: [
     { key: "userId", label: "Teacher", source: "teachers" },
-    { key: "batchId", label: "Batch", source: "batches" },
-    { key: "subjectId", label: "Subject", source: "subjects" },
   ],
 
   lessons: [
@@ -227,7 +228,10 @@ export function Workspace({
     [showForm, setShowForm] = useState(false),
     [filter, setFilter] = useState("all"),
     [batchFilter, setBatchFilter] = useState(""),
+    [teacherFilter, setTeacherFilter] = useState(""),
+    [examFilter, setExamFilter] = useState(""),
     [dateFilter, setDateFilter] = useState(""),
+    [routineDate, setRoutineDate] = useState(() => dhakaDate()),
     [studentFilter, setStudentFilter] = useState("");
 
   const requestId = useRef(0);
@@ -246,9 +250,9 @@ export function Workspace({
       }
       const [d, c] = await Promise.all([
         api(
-          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${dateFilter}&studentId=${encodeURIComponent(studentFilter)}`,
+          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${role === "ADMIN" && module === "routines" ? routineDate : dateFilter}&studentId=${encodeURIComponent(studentFilter)}&teacherId=${encodeURIComponent(teacherFilter)}${role === "ADMIN" && module === "results" ? `&examId=${encodeURIComponent(examFilter)}` : ""}`,
         ),
-        api("catalog"),
+        api(role === "ADMIN" && module === "results" ? "catalog?resultExams=1" : "catalog"),
       ]);
       if (sequence !== requestId.current) return;
       setData(d);
@@ -264,7 +268,7 @@ export function Workspace({
           role === "TEACHER" ? [] : api("progress"),
           api("exams?open=true"),
           role === "TEACHER" ? [] : api("results"),
-          role === "TEACHER" ? [] : api("revision-schedules"),
+          role === "STUDENT" ? api("revision-schedules") : [],
           role === "TEACHER" ? [] : api("questions"),
         ]);
         if (sequence === requestId.current)
@@ -283,7 +287,7 @@ export function Workspace({
     } finally {
       if (sequence === requestId.current) setLoading(false);
     }
-  }, [endpoint, page, query, module, recordId, role, batchFilter, dateFilter, studentFilter]);
+  }, [endpoint, page, query, module, recordId, role, batchFilter, dateFilter, studentFilter, teacherFilter, examFilter, routineDate]);
 
   useEffect(() => {
     load();
@@ -299,6 +303,8 @@ export function Workspace({
     setSearch("");
     setFilter("all");
     setBatchFilter("");
+    setTeacherFilter("");
+    setExamFilter("");
     setDateFilter("");
     setStudentFilter("");
     setSuccess("");
@@ -327,7 +333,7 @@ export function Workspace({
 
   const canCreate =
     role === "ADMIN"
-      ? !!forms[module] || module === "exams"
+      ? (module !== "feedback" && !!forms[module]) || module === "exams"
       : role === "TEACHER"
         ? ["lessons", "resources", "exams"].includes(module)
         : ["questions", "revision", "feedback"].includes(module);
@@ -408,6 +414,25 @@ export function Workspace({
           </button>
         </div>
       )}
+
+      {role === "ADMIN" && module === "teachers" && <form className="card form mb-6" onSubmit={async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const email = String(form.get("email") || "");
+        const teacherCode = String(form.get("teacherCode") || "");
+        const target = event.currentTarget;
+        if (confirm(`Convert ${email} from a student account to a teacher account? The existing password and student records will be retained, but student workspace access will end.`)) {
+          if (await act("promote-teacher", "POST", { email, teacherCode })) target.reset();
+        }
+      }}>
+        <h3>Convert an existing student to a teacher</h3>
+        <p className="muted">Use their existing student email. Their current password stays the same.</p>
+        <div className="grid two">
+          <label className="label">Student email<input className="input" type="email" name="email" required /></label>
+          <label className="label">New teacher ID<input className="input" name="teacherCode" maxLength={100} required /></label>
+        </div>
+        <button className="btn secondary" type="submit">Convert to teacher</button>
+      </form>}
 
       {showForm &&
         (module === "exams" ? (
@@ -606,6 +631,37 @@ export function Workspace({
                   </div>
                 </div>
 
+                {["enrollments", "routines"].includes(module) && role === "ADMIN" && (
+                  <label className="label card mb-5">Select a batch
+                    <select className="input" aria-label="Select a batch" value={batchFilter} onChange={(event) => { setBatchFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose a batch</option>
+                      {catalog.batches?.map((batch: Row) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {module === "routines" && role === "ADMIN" && batchFilter && (
+                  <RoutineCalendar selected={routineDate} onSelect={(value) => { setRoutineDate(value); setPage(1); }} />
+                )}
+
+                {["assignments", "class-records"].includes(module) && role === "ADMIN" && (
+                  <label className="label card mb-5">Select a teacher
+                    <select className="input" aria-label="Select a teacher" value={teacherFilter} onChange={(event) => { setTeacherFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose a teacher</option>
+                      {(catalog.assignmentTeachers || []).map((teacher: Row) => <option key={teacher.id} value={teacher.id}>{teacher.name}{teacher.teacherCode ? ` · ${teacher.teacherCode}` : ""}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {module === "results" && role === "ADMIN" && (
+                  <label className="label card mb-5">Select an exam
+                    <select className="input" aria-label="Select an exam" value={examFilter} onChange={(event) => { setExamFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose an exam</option>
+                      {(catalog.resultExams || []).map((exam: Row) => <option key={exam.id} value={exam.id}>{exam.title} · {exam.batch.name}</option>)}
+                    </select>
+                  </label>
+                )}
+
                 {module === "attendance" && role === "ADMIN" && (
                   <div className="card grid three mb-5">
                     <label className="label">
@@ -660,6 +716,7 @@ export function Workspace({
                 )}
                 {module === "attendance" && role !== "STUDENT" && (
                   <AttendanceForm
+                    role={role}
                     catalog={catalog}
                     save={(body) => act("attendance", "POST", body)}
                   />
@@ -669,7 +726,25 @@ export function Workspace({
                   <Empty
                     title="Nothing here yet"
                     text={
-                      canCreate
+                      module === "routines" && role === "ADMIN" && !batchFilter
+                        ? "Choose a batch to view its class routine."
+                        : module === "routines" && role === "ADMIN"
+                        ? "There are no classes for this batch on the selected day."
+                        : module === "results" && role === "ADMIN" && !examFilter
+                        ? "Choose an exam to view its results."
+                        : module === "results" && role === "ADMIN"
+                        ? "There are no results for this exam on this page."
+                        : module === "class-records" && role === "ADMIN" && !teacherFilter
+                        ? "Choose a teacher to view their class records."
+                        : module === "class-records" && role === "ADMIN"
+                        ? "This teacher has no class records on this page."
+                        : module === "assignments" && !teacherFilter
+                        ? "Choose a teacher to view their assignments."
+                        : module === "assignments"
+                        ? "This teacher has no assignments on this page."
+                        : module === "enrollments" && !batchFilter
+                        ? "Choose a batch to view its enrolled students."
+                        : canCreate
                         ? "Add the first record to get started."
                         : "Your assigned information will appear here once it is available."
                     }
@@ -1135,6 +1210,7 @@ export function Workspace({
                                 <p className="mt-2">
                                   {[
                                     r.email,
+                                    module === "enrollments" && (r.user?.studentCode ? `Student ID: ${r.user.studentCode}` : "No student ID"),
                                     module === "teachers" && r.teacherCode,
                                     r.className,
                                     r.subject?.name,
@@ -1165,10 +1241,13 @@ export function Workspace({
                                   Edit details
                                 </button>
                               )}
-                            {role === "ADMIN" && module === "students" && (
+                            {role === "ADMIN" && ["students", "teachers"].includes(module) && (
                               <button className="btn danger small mt-4" onClick={() => {
-                                if (confirm(`Permanently delete ${r.name} (${r.email})? This removes the account and its enrollments. Students with related history cannot be deleted.`))
-                                  void act("students", "DELETE", { id: r.id });
+                                const teacher = module === "teachers";
+                                const message = teacher
+                                  ? `Permanently delete ${r.name} (${r.email}) and their related history? This removes teaching assignments, class and payment records, routines, Q&A replies, feedback and notifications. This cannot be undone.`
+                                  : `Permanently delete ${r.name} (${r.email})? This removes the account and its enrollments. Accounts with related history cannot be deleted.`;
+                                if (confirm(message)) void act(module, "DELETE", { id: r.id, ...(teacher ? { deleteHistory: true } : {}) });
                               }}>Delete account</button>
                             )}
                             {role === "ADMIN" &&
@@ -1244,7 +1323,7 @@ export function Workspace({
                   </div>
                 )}
 
-                {Array.isArray(data) && (
+                {Array.isArray(data) && (module !== "enrollments" || !!batchFilter) && (module !== "routines" || role !== "ADMIN" || !!batchFilter) && (module !== "results" || role !== "ADMIN" || !!examFilter) && (
                   <div className="row mt-6">
                     <button
                       className="btn secondary small"
@@ -1270,6 +1349,26 @@ export function Workspace({
       )}
     </>
   );
+}
+
+function RoutineCalendar({ selected, onSelect }: { selected: string; onSelect: (date: string) => void }) {
+  const label = (value: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
+  const today = dhakaDate();
+  return <section className={`card mb-5 ${routineCalendarStyles.calendar}`} aria-label="Class routine calendar">
+    <div className={routineCalendarStyles.toolbar}>
+      <strong>{label(selected, { month: "long", year: "numeric" })}</strong>
+      <div className={routineCalendarStyles.controls}>
+        <button type="button" className="btn secondary small" onClick={() => onSelect(today)}>Today</button>
+        <button type="button" className="btn secondary small" aria-label="Previous week" onClick={() => onSelect(moveDay(selected, -7))}><ChevronLeft size={16} /></button>
+        <button type="button" className="btn secondary small" aria-label="Next week" onClick={() => onSelect(moveDay(selected, 7))}><ChevronRight size={16} /></button>
+        <label className={routineCalendarStyles.picker}><CalendarDays size={16} /><input type="date" aria-label="Routine date" value={selected} onChange={(event) => { if (event.target.value) onSelect(event.target.value); }} /></label>
+      </div>
+    </div>
+    <div className={routineCalendarStyles.week} aria-label="Choose a routine day">
+      {weekDays(selected).map((day) => <button type="button" key={day} aria-pressed={day === selected} aria-label={label(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} onClick={() => onSelect(day)}><span>{label(day, { weekday: "short" })}</span><strong>{label(day, { day: "numeric" })}</strong>{day === today && <span>Today</span>}</button>)}
+    </div>
+    <p className="muted mt-3">{label(selected, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Asia/Dhaka</p>
+  </section>;
 }
 
 function Empty({ title, text }: { title: string; text: string }) {
@@ -1468,9 +1567,13 @@ function RecordForm({
           if (f.type === "datetime-local") v = new Date(v).toISOString();
           body[f.key] = v;
         }
-        if (module === "enrollments") {
+        if (module === "enrollments" || module === "assignments") {
           body.subjectIds = fd.getAll("subjectIds").map(String);
           if (!body.subjectIds.length) { setError("Choose at least one subject."); setBusy(false); return; }
+        }
+        if (module === "assignments") {
+          body.batchIds = fd.getAll("batchIds").map(String);
+          if (!body.batchIds.length) { setError("Choose at least one batch."); setBusy(false); return; }
         }
         if (value) body.id = value.id;
         if (module === "revision" && fd.get("revisionPlan") === "custom")
@@ -1495,7 +1598,8 @@ function RecordForm({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-      {module === "enrollments" && <fieldset className="mb-4"><legend>Subjects for this student</legend><p className="muted">Choose the subjects the student studies in this batch.</p><div className="flex flex-wrap gap-3">{(catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} defaultChecked={value ? (!value.restrictSubjects || value.subjectIds?.includes(subject.id)) : false} /> {subject.name}</label>)}</div></fieldset>}
+      {["enrollments", "assignments"].includes(module) && <fieldset className="mb-4"><legend>{module === "assignments" ? "Subjects for this teacher" : "Subjects for this student"}</legend><p className="muted">{module === "assignments" ? "Choose one or more subjects for this teacher." : "Choose the subjects the student studies in this batch."}</p><div className="flex flex-wrap gap-3">{(catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} defaultChecked={value && module === "enrollments" ? (!value.restrictSubjects || value.subjectIds?.includes(subject.id)) : false} /> {subject.name}</label>)}</div></fieldset>}
+      {module === "assignments" && <fieldset className="mb-4"><legend>Batches for this teacher</legend><p className="muted">The selected subjects will be assigned in each selected batch.</p><div className="flex flex-wrap gap-3">{(catalog.batches || []).map((batch: Row) => <label key={batch.id}><input type="checkbox" name="batchIds" value={batch.id} /> {batch.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (
           <label className="label" key={f.key}>
@@ -1797,12 +1901,67 @@ function Profile({
 }
 
 function AttendanceForm({
+  role,
   catalog,
   save,
 }: {
+  role: "TEACHER" | "ADMIN";
   catalog: Row;
   save: (body: Row) => Promise<boolean>;
 }) {
+  if (role === "TEACHER") return <RoutineAttendanceForm catalog={catalog} save={save} />;
+  return <LegacyAttendanceForm catalog={catalog} save={save} />;
+}
+
+function RoutineAttendanceForm({ catalog, save }: { catalog: Row; save: (body: Row) => Promise<boolean> }) {
+  const [date, setDate] = useState(() => dhakaDate());
+  const [routineId, setRoutineId] = useState("");
+  const [routines, setRoutines] = useState<Row[]>([]);
+  const [students, setStudents] = useState<Row[]>([]);
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const routine = routines.find((item) => item.id === routineId);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    setDate(query.get("date") || dhakaDate());
+    setRoutineId(query.get("routineId") || "");
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(""); setRoutines([]); setStudents([]);
+    api(`routines?date=${encodeURIComponent(date)}&page=1`).then((rows) => { if (active) setRoutines(rows); })
+      .catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [date]);
+  useEffect(() => {
+    let active = true;
+    if (!routine) { setStudents([]); return; }
+    setLoading(true); setError(""); setStudents([]);
+    Promise.all([api(`students?batchId=${encodeURIComponent(routine.batchId)}`), api(`attendance?batchId=${encodeURIComponent(routine.batchId)}&routineId=${encodeURIComponent(routine.id)}`)])
+      .then(([people, sessions]) => { if (!active) return; const existing = new Map((sessions[0]?.records || []).map((item: Row) => [item.userId, item.present])); setStudents(people); setMarks(Object.fromEntries(people.map((person: Row) => [person.id, existing.has(person.id) ? existing.get(person.id) : true]))); })
+      .catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [routineId, routines]);
+  return <details className="card mb-5" open>
+    <summary>Record class attendance</summary>
+    <form className="form mt-5" onSubmit={async (event) => { event.preventDefault(); if (!routine || saving || loading) return; setSaving(true); try { await save({ routineId: routine.id, batchId: routine.batchId, date, records: students.map((student) => ({ userId: student.id, present: !!marks[student.id] })) }); } finally { setSaving(false); } }}>
+      <div className="grid two">
+        <label className="label">Class date<input className="input" type="date" required value={date} onChange={(event) => { setDate(event.target.value); setRoutineId(""); }} /></label>
+        <label className="label">Scheduled class<select className="input" required value={routineId} onChange={(event) => setRoutineId(event.target.value)}><option value="">Choose a class</option>{routines.map((item) => <option key={item.id} value={item.id}>{item.subject} · {catalog.batches?.find((batch: Row) => batch.id === item.batchId)?.name || "Batch"} · {new Date(item.startsAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" })}</option>)}</select></label>
+      </div>
+      {loading && <p role="status">Loading class attendance…</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {!loading && !routines.length && <p className="footnote">No assigned classes on this date.</p>}
+      {routine && !loading && !students.length && <p className="footnote">No students are enrolled in this batch.</p>}
+      {routine && students.length > 0 && <><p className="footnote">Checked = present. Unchecked = absent. Saved attendance can be updated.</p><div className="grid two">{students.map((student) => <label className="flex" key={student.id}><input type="checkbox" checked={!!marks[student.id]} onChange={(event) => setMarks((old) => ({ ...old, [student.id]: event.target.checked }))} /> {student.name}</label>)}</div></>}
+      <button className="btn justify-self-start" disabled={!routine || !students.length || loading || saving}>{saving ? "Saving…" : "Save attendance"}</button>
+    </form>
+  </details>;
+}
+
+function LegacyAttendanceForm({ catalog, save }: { catalog: Row; save: (body: Row) => Promise<boolean> }) {
   const [batch, setBatch] = useState(""),
     [students, setStudents] = useState<Row[]>([]),
     [error, setError] = useState("");
@@ -1900,6 +2059,7 @@ function ExamEditor({
         marks: number;
         options: string[];
         correctOption: number;
+        imageId?: string | null;
       }[]
     >(
       value?.questions || [
@@ -1907,11 +2067,13 @@ function ExamEditor({
       ],
     ),
     [busy, setBusy] = useState(false);
+  const [imageUploads, setImageUploads] = useState(0);
   return (
     <form
       className="card form mb-6"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (imageUploads) return;
         const f = new FormData(e.currentTarget);
         setBusy(true);
         try {
@@ -1919,7 +2081,8 @@ function ExamEditor({
             ...(value ? { id: value.id } : {}),
             title: f.get("title"),
             batchId: f.get("batchId"),
-            chapterId: f.get("chapterId"),
+            subjectId: f.get("subjectId"),
+            chapterName: f.get("chapterName"),
             durationMinutes: Number(f.get("durationMinutes")),
             attemptLimit: Number(f.get("attemptLimit")),
             startsAt: new Date(String(f.get("startsAt"))).toISOString(),
@@ -1960,21 +2123,15 @@ function ExamEditor({
           </select>
         </label>
         <label className="label">
-          Chapter
-          <select
-            name="chapterId"
-            className="input"
-            defaultValue={value?.chapterId}
-            required
-          >
-            {catalog.subjects?.flatMap((s: Row) =>
-              s.chapters.map((c: Row) => (
-                <option key={c.id} value={c.id}>
-                  {s.name} / {c.name}
-                </option>
-              )),
-            )}
+          Subject
+          <select name="subjectId" className="input" required defaultValue={catalog.subjects?.find((subject: Row) => subject.chapters.some((chapter: Row) => chapter.id === value?.chapterId))?.id || ""}>
+            <option value="" disabled>Choose subject</option>
+            {catalog.subjects?.map((subject: Row) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
           </select>
+        </label>
+        <label className="label">
+          Chapter
+          <input name="chapterName" className="input" required maxLength={500} placeholder="Write the chapter name" defaultValue={catalog.subjects?.flatMap((subject: Row) => subject.chapters).find((chapter: Row) => chapter.id === value?.chapterId)?.name || ""} />
         </label>
         <label className="label">
           Duration (minutes)
@@ -2035,6 +2192,7 @@ function ExamEditor({
               <button
                 type="button"
                 className="btn danger small"
+                disabled={imageUploads > 0}
                 onClick={() =>
                   setQuestions((list) => list.filter((_, n) => n !== i))
                 }
@@ -2056,6 +2214,7 @@ function ExamEditor({
               )
             }
           />
+          <ImageAttachment key={q.imageId || `empty-${i}`} exam initialId={q.imageId || ""} onBusyChange={(uploading) => setImageUploads((count) => count + (uploading ? 1 : -1))} onUploaded={(imageId) => setQuestions((list) => list.map((item, index) => index === i ? { ...item, imageId: imageId || null } : item))} />
           <div className="grid two">
             {q.options.map((opt, j) => (
               <label className="label" key={j}>

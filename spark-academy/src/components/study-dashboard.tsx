@@ -292,7 +292,7 @@ export function StudyDashboard({
             </div>
           )}
         </section>
-        <section
+        {role !== "ADMIN" && <section
           className="desk-panel desk-revisions"
           id="revision-plan"
           aria-labelledby="revision-title"
@@ -300,7 +300,7 @@ export function StudyDashboard({
           <PanelHeading title="Revision plan" id="revision-title">
             <Link
               className="desk-text-link"
-              href={`${base}/${role === "ADMIN" ? "revision-schedules" : "revision"}`}
+              href={`${base}/revision`}
             >
               Open planner
             </Link>
@@ -337,7 +337,7 @@ export function StudyDashboard({
               No revisions scheduled. Your next review dates will appear here.
             </p>
           )}
-        </section>
+        </section>}
       </div>
       <div className="desk-main-grid">
         <section
@@ -655,6 +655,7 @@ function DailyRoutine({
                     </span>
                   </div>
                   <span className="desk-class-state">
+                    {base === "/teacher" && <Link className="desk-text-link" href={`/teacher/attendance?date=${selected}&routineId=${encodeURIComponent(routine.id)}`}>Record attendance</Link>}
                     {+new Date(routine.endsAt) <= Date.now()
                       ? "Finished"
                       : +new Date(routine.startsAt) <= Date.now()

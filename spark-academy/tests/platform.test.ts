@@ -92,6 +92,12 @@ describe("Database-backed permissions and workflows", () => {
         deadline: exam.endsAt, submittedAt: exam.endsAt,
       })),
     });
+    const examResults = await getData(fixtures.admin, "results", new URLSearchParams({ examId: exam.id })) as { examId: string; position: number }[];
+    expect(examResults).toHaveLength(3);
+    expect(examResults.every((result) => result.examId === exam.id)).toBe(true);
+    expect(examResults.map((result) => result.position).sort()).toEqual([1, 1, 2]);
+    expect(await getData(fixtures.admin, "results", new URLSearchParams({ examId: "" }))).toEqual([]);
+    expect(await getData(fixtures.admin, "results", new URLSearchParams({ examId: crypto.randomUUID() }))).toEqual([]);
     const gateway = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ response_code: 1032 }))
       .mockResolvedValueOnce(Response.json({ response_code: 202 }));
@@ -247,8 +253,8 @@ describe("Database-backed permissions and workflows", () => {
       date: dhakaDate(),
       records: [{ userId: f.student.id, present: true }],
     };
-    await mutate(f.teacher, "attendance", "POST", body);
-    await mutate(f.teacher, "attendance", "POST", {
+    await mutate(f.admin, "attendance", "POST", body);
+    await mutate(f.admin, "attendance", "POST", {
       ...body,
       records: [{ userId: f.student.id, present: false }],
     });

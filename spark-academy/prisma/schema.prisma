@@ -45,6 +45,8 @@ model QaBookmark {
 }
 
 model User {
+  profilePhoto ProfilePhoto?
+  examQuestionImages ExamQuestionImage[]
   giftSpin         GiftSpin?
   qaDiscussionComments QaDiscussionComment[]
   qaThreadFollowUps QaThreadFollowUp[]
@@ -105,6 +107,14 @@ model GiftSpinBlock {
   id             Int @id
   discountSlot   Int
   spins          Int @default(0)
+}
+
+model ProfilePhoto {
+  userId String @id
+  mime String
+  bytes Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model StudentFee {
@@ -259,6 +269,8 @@ model Exam {
 }
 
 model ExamQuestion {
+  imageId       String? @unique
+  image         ExamQuestionImage? @relation(fields: [imageId], references: [id], onDelete: SetNull)
   id            String           @id @default(cuid())
   examId        String
   text          String
@@ -268,6 +280,16 @@ model ExamQuestion {
   exam          Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
   options       QuestionOption[]
   answers       StudentAnswer[]
+
+}
+
+model ExamQuestionImage {
+  id String @id @default(cuid())
+  ownerId String
+  mime String
+  bytes Bytes
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  question ExamQuestion?
 }
 
 model QuestionOption {
@@ -332,13 +354,17 @@ model StudentAnswer {
 }
 
 model AttendanceSession {
+  sessionKey String @default("")
+  routineId String? @unique
+  routine ClassRoutine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
   id      String             @id @default(cuid())
   batchId String
   date    String
   batch   Batch              @relation(fields: [batchId], references: [id], onDelete: Restrict)
   records AttendanceRecord[]
 
-  @@unique([batchId, date])
+  @@index([batchId, date])
+  @@unique([batchId, date, sessionKey])
 }
 
 model AttendanceRecord {
@@ -353,6 +379,7 @@ model AttendanceRecord {
 }
 
 model ClassRoutine {
+  attendanceSession AttendanceSession?
   id        String   @id @default(cuid())
   batchId   String
   teacherId String

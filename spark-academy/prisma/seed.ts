@@ -247,16 +247,9 @@ async function main() {
   for (let d = 0; d < 5; d++) {
     const dt = new Date(date + "T00:00:00Z");
     dt.setUTCDate(dt.getUTCDate() - d);
-    const session = await db.attendanceSession.upsert({
-      where: {
-        batchId_date: {
-          batchId: batch.id,
-          date: dt.toISOString().slice(0, 10),
-        },
-      },
-      create: { batchId: batch.id, date: dt.toISOString().slice(0, 10) },
-      update: {},
-    });
+    const sessionDate = dt.toISOString().slice(0, 10);
+    const session = await db.attendanceSession.findFirst({ where: { batchId: batch.id, date: sessionDate, routineId: null, sessionKey: "" } })
+      ?? await db.attendanceSession.create({ data: { batchId: batch.id, date: sessionDate } });
     for (let i = 0; i < 15; i++)
       await db.attendanceRecord.upsert({
         where: {

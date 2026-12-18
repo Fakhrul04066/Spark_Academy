@@ -3,6 +3,7 @@ import { db } from "../src/lib/db";
 import type { Actor } from "../src/lib/auth";
 import { getData, mutate } from "../src/services/platform";
 import { readBilling, recordFee, recordPayment } from "../src/services/billing";
+import { readPaymentSummary } from "../src/services/teacher-payments";
 
 let admin: Actor, student: Actor, otherStudent: Actor, teacher: Actor;
 const users: string[] = [];
@@ -26,7 +27,14 @@ afterAll(async () => {
 });
 
 describe("Profiles and payment records", () => {
+  it("allows multiple students to leave the optional ID blank while changing class", async () => {
+    await mutate(admin, "students", "PATCH", { id: student.id, className: "12", studentCode: "" });
+    await mutate(admin, "students", "PATCH", { id: otherStudent.id, className: "12", studentCode: "   " });
+    expect(await db.user.findUnique({ where: { id: student.id } })).toMatchObject({ className: "12", studentCode: null });
+    expect(await db.user.findUnique({ where: { id: otherStudent.id } })).toMatchObject({ className: "12", studentCode: null });
+  });
   it("totals teacher earnings once per class and credited Q&A answer", async () => {
+    const before = await readPaymentSummary(admin);
     const key = crypto.randomUUID();
     const batchId = `batch-${key}`;
     const subjectId = `subject-${key}`;
@@ -70,6 +78,9 @@ describe("Profiles and payment records", () => {
       await mutate(admin, "class-records", "PATCH", { ...classInfo, id: created.id, amountTaka: "32.50" });
       const expected = { totalMinor: 40250, paidMinor: 10300, dueMinor: 29950, classCount: 11, answerCount: 10, classTotalMinor: 37250, answerRate: 300 };
       expect(await getData(admin, "teacher-payments", params)).toMatchObject(expected);
+      const summary = await readPaymentSummary(admin);
+      expect(summary.teacherPaidMinor - before.teacherPaidMinor).toBe(10300);
+      expect(summary.teacherUnpaidMinor - before.teacherUnpaidMinor).toBe(29950);
       expect(await getData(teacher, "teacher-payments", new URLSearchParams({ teacherId: admin.id }))).toMatchObject(expected);
     } finally {
       await db.questionReply.deleteMany({ where: { question: { subjectId } } });

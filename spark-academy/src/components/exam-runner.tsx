@@ -4,6 +4,7 @@ import Link from "next/link";
 type Question = {
   id: string;
   text: string;
+  imageId: string | null;
   marks: number;
   correctOption?: number;
   options: { text: string; order: number }[];
@@ -185,6 +186,7 @@ export function ExamRunner({ id, role, reviewOnly }: {
                     <h2 className="text-lg">{questionIndex + 1}. {q.text}</h2>
                     <span className="pill">{earned} / {q.marks} marks</span>
                   </div>
+                  {q.imageId && <img className="doubt-image" src={`/api/exam-question-images/${q.imageId}`} alt={`Question ${questionIndex + 1} illustration`} />}
                   {selected === undefined && <p className="muted">Unanswered</p>}
                   <ul className="answer-script-options">
                     {q.options.map((option, optionIndex) => (
@@ -251,6 +253,7 @@ export function ExamRunner({ id, role, reviewOnly }: {
           <span className="footnote">{q.marks} marks</span>
         </div>
         <h3>{q.text}</h3>
+        {q.imageId && <img className="doubt-image" src={`/api/exam-question-images/${q.imageId}`} alt={`Question ${index + 1} illustration`} />}
         {q.options.map((o) => (
           <label className="check-option" key={o.order}>
             <input

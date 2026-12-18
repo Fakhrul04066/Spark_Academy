@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
 import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { GoogleAuth } from "google-auth-library";
@@ -181,4 +182,15 @@ export async function syncSheet(row: string[]) {
       timeout: 15000,
       data: { values: [row] },
     });
+}
+
+export async function deletePrivateObject(key: string) {
+  if (key.startsWith("database/")) return;
+  if (!/^(audio|avatars)\/[a-f0-9-]{36}$/.test(key)) throw new HttpError(400, "Invalid stored file reference");
+  if (process.env.STORAGE_MODE === "local" && process.env.NODE_ENV !== "production") {
+    await unlink(`.local/${key}`).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+    if (key.startsWith("avatars/")) await unlink(`.local/${key}.mime`).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+    return;
+  }
+  await storage().send(new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
 }

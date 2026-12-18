@@ -38,11 +38,13 @@ export function Shell({
   role,
   name,
   initialAvatar,
+  canSwitchWorkspace = false,
   children,
 }: {
   role: keyof typeof navigation;
   name: string;
   initialAvatar?: string;
+  canSwitchWorkspace?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -98,7 +100,8 @@ export function Shell({
             key === "attendance"
               ? role === "TEACHER"
               : !(key === "resources" && role !== "ADMIN") &&
-                !["settings", "notifications", "progress", "routines"].includes(key),
+                !["settings", "notifications", "progress"].includes(key) &&
+                (key !== "routines" || role === "ADMIN"),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;
             const href = key === "dashboard" ? base : `${base}/${key}`;
@@ -137,6 +140,9 @@ export function Shell({
             )}
           </div>
           <div className="topbar-actions">
+            {canSwitchWorkspace && <Link className="btn secondary small" href={role === "ADMIN" ? "/teacher" : "/admin"}>
+              {role === "ADMIN" ? "Teacher workspace" : "Admin workspace"}
+            </Link>}
             <button
               type="button"
               className="btn secondary small"

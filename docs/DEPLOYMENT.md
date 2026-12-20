@@ -12,3 +12,10 @@
 10. Complete independent security/accessibility/load review, backups, restore drill, retention policy and monitoring for student data.
 
 Local tests do not verify live provider credentials/policies. This repository prepares deployment; it does not claim a live production deployment or independent security certification.
+
+## Guardian exam result SMS
+
+1. Obtain a BulkSMSBD non-masking sender ID and API key. Verify the assigned sender by sending a test SMS to a number you control from the gateway dashboard.
+2. Add `BULKSMSBD_API_KEY`, `BULKSMSBD_SENDER_ID`, and `EXAM_RESULT_SMS_START_AT` to the production environment. Set the start date to the planned activation time as an ISO 8601 timestamp with a timezone. Exams released before that timestamp are excluded.
+3. Redeploy and confirm that `CRON_SECRET` is configured. SMS sends use the existing daily job by default. An external scheduler can call the authenticated `GET /api/jobs` more frequently if needed.
+4. Release a test exam for a test student whose guardian number you control. The Exams page shows gateway submission counts for admins. Check the handset or gateway delivery report to confirm receipt. Review unconfirmed submissions in the gateway dashboard before considering a manual resend.

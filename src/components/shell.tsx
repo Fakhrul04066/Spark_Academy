@@ -1,4 +1,5 @@
 "use client";
+import "./teacher-workspace.css";
 import Link from "next/link";
 import { Brand } from "./brand";
 import { usePathname } from "next/navigation";
@@ -16,9 +17,11 @@ import {
   Files,
   LogOut,
   Menu,
-  ArrowUpRight,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
+import { GiftSpin } from "./gift-spin";
 const icons: Record<string, typeof BookOpen> = {
   dashboard: LayoutDashboard,
   exams: ClipboardCheck,
@@ -35,14 +38,28 @@ export function Shell({
   role,
   name,
   initialAvatar,
+  canSwitchWorkspace = false,
   children,
 }: {
   role: keyof typeof navigation;
   name: string;
   initialAvatar?: string;
+  canSwitchWorkspace?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("spark-workspace-theme");
+      if (saved === "light" || saved === "dark") setTheme(saved);
+    } catch {}
+  }, []);
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try { localStorage.setItem("spark-workspace-theme", next); } catch {}
+  }
   const [avatar, setAvatar] = useState(initialAvatar || "");
   const [displayName, setDisplayName] = useState(name);
   useEffect(() => { setAvatar(initialAvatar || ""); setDisplayName(name); }, [initialAvatar, name]);
@@ -61,9 +78,12 @@ export function Shell({
   const qaBoard = section === "questions" && role !== "ADMIN";
   const sectionName = section === "questions"
     ? "Q&A"
+    : section === "resources" && role !== "ADMIN"
+      ? "Spark Hub"
     : navigation[role].find(([key]) => key === (section === "attempt" ? "exams" : section))?.[1] ?? "Dashboard";
   return (
-    <div className="app-shell" lang="en">
+    <div className="app-shell" data-workspace-role={role.toLowerCase()} data-theme={theme} lang="en">
+      {role === "STUDENT" && <GiftSpin />}
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <Brand />
         <button
@@ -79,7 +99,9 @@ export function Shell({
           {navigation[role].filter(([key]) =>
             key === "attendance"
               ? role === "TEACHER"
-              : !["settings", "notifications", "progress", "routines"].includes(key),
+              : !(key === "resources" && role !== "ADMIN") &&
+                !["settings", "notifications", "progress"].includes(key) &&
+                (key !== "routines" || role === "ADMIN"),
           ).map(([key, label]) => {
             const Icon = icons[key] || BookOpen;
             const href = key === "dashboard" ? base : `${base}/${key}`;
@@ -88,7 +110,7 @@ export function Shell({
                 key={key}
                 href={href}
                 onClick={() => setOpen(false)}
-                className={pathname === href ? "active" : ""}
+                className={pathname === href || (role !== "ADMIN" && key === "lessons" && section === "resources") ? "active" : ""}
               >
                 <Icon size={17} />
                 {label}
@@ -96,15 +118,6 @@ export function Shell({
             );
           })}
         </nav>
-        <div className="sidebar-note">
-          <strong>A focused academic workspace.</strong>
-          <p className="mt-2">
-            Everything you need to keep your academic activity organized.
-          </p>
-          <Link href="/" className="text-slate-700 flex mt-3">
-            Visit website <ArrowUpRight size={13} />
-          </Link>
-        </div>
       </aside>
       <div>
         <header className="topbar">
@@ -127,6 +140,18 @@ export function Shell({
             )}
           </div>
           <div className="topbar-actions">
+            {canSwitchWorkspace && <Link className="btn secondary small" href={role === "ADMIN" ? "/teacher" : "/admin"}>
+              {role === "ADMIN" ? "Teacher workspace" : "Admin workspace"}
+            </Link>}
+            <button
+              type="button"
+              className="btn secondary small"
+              aria-label={theme === "dark" ? "Switch to day mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Day mode" : "Dark mode"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
             <Link className="avatar" href={`${base}/${role === "ADMIN" ? "settings" : "profile"}`} aria-label="My profile">
               {avatar ? <img src={avatar} alt="Your profile photo" onError={() => setAvatar("")} /> : displayName.slice(0, 1)}
             </Link>

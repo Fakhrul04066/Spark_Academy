@@ -1,6 +1,6 @@
 .page {
-  --payment-line: #dce5e2;
-  --payment-muted: #526571;
+  --payment-line: var(--line, #dce5e2);
+  --payment-muted: var(--muted, #526571);
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -20,7 +20,8 @@
   overflow: hidden;
   border: 1px solid var(--payment-line);
   border-radius: 16px;
-  background: #fff;
+  background: var(--site-surface, #fff);
+  color: var(--foreground, #182b39);
 }
 
 .total {
@@ -37,6 +38,10 @@
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0;
+}
+
+:global(.app-shell) .total h2 {
+  color: #fff;
 }
 
 .total > span {
@@ -118,7 +123,8 @@
   min-width: 0;
   border: 1px solid var(--payment-line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--site-surface, #fff);
+  color: var(--foreground, #182b39);
 }
 
 .panelHeading {
@@ -180,7 +186,7 @@
 }
 
 .panel .table th {
-  background: #f4f7f6;
+  background: var(--site-surface-raised, #f4f7f6);
   color: var(--payment-muted);
   font-size: 12px;
   letter-spacing: 0;
@@ -211,6 +217,23 @@
 .status[data-paid="true"] {
   background: #e4f3e9;
   color: #205d3e;
+}
+
+:global([data-workspace-role="teacher"]) .page {
+  --payment-line: var(--line);
+  --payment-muted: var(--muted);
+}
+
+:global([data-workspace-role="teacher"]) :is(.overview, .panel) {
+  background: var(--teacher-surface);
+}
+
+:global([data-workspace-role="teacher"]) :is(.progress, .panel .table th) {
+  background: var(--teacher-raised);
+}
+
+:global([data-theme="dark"]) .progressLabels span:first-child {
+  color: #a0e4b9;
 }
 
 @media (max-width: 640px) {

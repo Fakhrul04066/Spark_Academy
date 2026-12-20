@@ -230,6 +230,34 @@
   color: var(--register-muted);
 }
 
+:global([data-workspace-role="teacher"]) .register {
+  --register-border: var(--line);
+  --register-muted: var(--muted);
+  --register-accent: #a0e4b9;
+  color: var(--foreground);
+}
+
+:global([data-workspace-role="teacher"]) :is(.panel, .day) {
+  background: var(--teacher-surface);
+}
+
+:global([data-workspace-role="teacher"]) :is(.weekday, .blank, .monthControl button:hover, .filter:hover) {
+  background: var(--teacher-raised);
+}
+
+:global([data-workspace-role="teacher"]) .taughtDay {
+  background: #1b3b2b;
+}
+
+:global([data-workspace-role="teacher"]) :is(.taughtDay:hover, .taughtDay[aria-pressed="true"], .filter[aria-pressed="true"]) {
+  background: #244c37;
+  color: var(--register-accent);
+}
+
+:global([data-workspace-role="teacher"]) .dayCount {
+  background: #236343;
+}
+
 @media (max-width: 480px) {
   .header,
   .selectedDate,

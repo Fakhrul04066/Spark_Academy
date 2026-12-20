@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
 import { ZodError, z } from "zod";
 import { requireUser, academicAccess } from "@/lib/auth";
+import { workspaceActor } from "@/lib/workspace-actor";
 import { db } from "@/lib/db";
 import {
   check,
@@ -113,7 +114,7 @@ async function handler(req: Request, ctx: Context) {
         },
       });
     }
-    const u = await requireUser();
+    const u = workspaceActor(await requireUser(), req.url, req.headers.get("referer"));
     if (mutation) await limit(`write:${u.id}`, 120, 60);
     check(
       ["GET", "POST", "PATCH", "DELETE"].includes(req.method),
@@ -143,6 +144,31 @@ async function handler(req: Request, ctx: Context) {
       else await manageQaAccess(u, body);
       return Response.json({ data: { saved: true } });
     }
+    if (resource === "exam-question-images") {
+      if (req.method === "POST" && !path[1]) {
+        check(u.role === "TEACHER" || u.role === "ADMIN");
+        const f = (await req.formData()).get("image");
+        check(f instanceof File && f.size > 0 && f.size <= 2 * 1024 * 1024, 400, "Image must be under 2 MB");
+        const bytes = Buffer.from(await f.arrayBuffer());
+        check((f.type === "image/png" && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+          (f.type === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216) ||
+          (f.type === "image/webp" && bytes.subarray(0,4).toString() === "RIFF" && bytes.subarray(8,12).toString() === "WEBP"), 400, "Use a valid PNG, JPEG or WebP image");
+        const image = await db.examQuestionImage.create({ data: { ownerId: u.id, mime: f.type, bytes }, select: { id: true } });
+        return Response.json({ data: image }, { status: 201 });
+      }
+      check(req.method === "GET" && path[1], 405, "Unsupported image operation");
+      const image = await db.examQuestionImage.findUniqueOrThrow({ where: { id: path[1] }, include: { question: { include: { exam: { include: { chapter: true } } } } } });
+      const exam = image.question?.exam;
+      if (u.role === "STUDENT") {
+        check(exam);
+        await academicAccess(u, exam.batchId);
+        check(await db.examAttempt.findFirst({ where: { examId: exam.id, userId: u.id }, select: { id: true } }));
+      } else if (u.role === "TEACHER" && (exam || image.ownerId !== u.id)) {
+        check(exam);
+        await academicAccess(u, exam.batchId, exam.chapter.subjectId);
+      }
+      return new Response(new Uint8Array(image.bytes), { headers: { "Content-Type": image.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+    }
     if (resource === "question-images") {
       if (req.method === "POST") {
         check(u.role === "STUDENT");
@@ -166,9 +192,12 @@ async function handler(req: Request, ctx: Context) {
           400,
           "Use a valid PNG, JPEG or WebP image",
         );
-        const key = await uploadAvatar(bytes, f.type);
+        const databaseStorage = process.env.STORAGE_MODE !== "local" &&
+          !process.env.S3_BUCKET && !process.env.S3_ACCESS_KEY_ID && !process.env.S3_SECRET_ACCESS_KEY;
+        const key = databaseStorage ? `database/${randomBytes(24).toString("hex")}` : await uploadAvatar(bytes, f.type);
         const attachment = await db.audioAttachment.create({
-          data: { ownerId: u.id, key, mime: f.type, bytes: bytes.length },
+          data: { ownerId: u.id, key, mime: f.type, bytes: bytes.length,
+            ...(databaseStorage ? { data: { create: { content: bytes } } } : {}) },
           select: { id: true },
         });
         return Response.json({ data: attachment }, { status: 201 });
@@ -187,6 +216,12 @@ async function handler(req: Request, ctx: Context) {
       if (u.role !== "ADMIN" && attachment.ownerId !== u.id) {
         check(question);
         await checkQaMedia(u, question);
+      }
+      if (attachment.key.startsWith("database/")) {
+        const data = await db.qaAttachmentData.findUniqueOrThrow({ where: { attachmentId: attachment.id } });
+        return new Response(new Uint8Array(data.content), {
+          headers: { "Content-Type": attachment.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+        });
       }
       const local = await localAvatar(attachment.key);
       if (local)
@@ -221,11 +256,12 @@ async function handler(req: Request, ctx: Context) {
           400,
           "Use a valid PNG, JPEG or WebP image",
         );
-        const key = await uploadAvatar(bytes, f.type);
-        await db.user.update({ where: { id: u.id }, data: { avatarKey: key } });
+        await db.profilePhoto.upsert({ where: { userId: u.id }, create: { userId: u.id, mime: f.type, bytes }, update: { mime: f.type, bytes } });
         return Response.json({ data: { saved: true } }, { status: 201 });
       }
       check(req.method === "GET", 405, "Unsupported image operation");
+      const photo = await db.profilePhoto.findUnique({ where: { userId: u.id } });
+      if (photo) return new Response(new Uint8Array(photo.bytes), { headers: { "Content-Type": photo.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
       const user = await db.user.findUniqueOrThrow({
         where: { id: u.id },
         select: { avatarKey: true },
@@ -260,6 +296,7 @@ async function handler(req: Request, ctx: Context) {
             ...exam,
             questions: exam.questions.map((q) => ({
               text: q.text,
+              imageId: q.imageId,
               marks: q.marks,
               correctOption: q.correctOption,
               options: q.options.map((o) => o.text),
@@ -305,9 +342,12 @@ async function handler(req: Request, ctx: Context) {
           (mime === "audio/mpeg" &&
             (bytes.subarray(0, 3).toString() === "ID3" || bytes[0] === 255));
         check(valid, 400, "Audio content does not match its declared type");
-        const key = await uploadAudio(bytes, mime);
+        const databaseStorage = process.env.STORAGE_MODE !== "local" &&
+          !process.env.S3_BUCKET && !process.env.S3_ACCESS_KEY_ID && !process.env.S3_SECRET_ACCESS_KEY;
+        const key = databaseStorage ? `database/${randomBytes(24).toString("hex")}` : await uploadAudio(bytes, mime);
         const a = await db.audioAttachment.create({
-          data: { ownerId: u.id, key, mime, bytes: bytes.length },
+          data: { ownerId: u.id, key, mime, bytes: bytes.length,
+            ...(databaseStorage ? { data: { create: { content: bytes } } } : {}) },
           select: { id: true },
         });
         return Response.json({ data: a }, { status: 201 });
@@ -326,6 +366,15 @@ async function handler(req: Request, ctx: Context) {
       if (u.role !== "ADMIN" && a.ownerId !== u.id) {
         check(q);
         await checkQaMedia(u, q);
+      }
+      if (a.key.startsWith("database/")) {
+        if (url.searchParams.get("stream") !== "1")
+          return Response.json({ data: { url: `/api/audio/${a.id}?stream=1` } },
+            { headers: { "Cache-Control": "private, no-store" } });
+        const data = await db.qaAttachmentData.findUniqueOrThrow({ where: { attachmentId: a.id } });
+        return new Response(new Uint8Array(data.content), {
+          headers: { "Content-Type": a.mime, "Cache-Control": "private, no-store", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" },
+        });
       }
       const local = await localAudio(a.key);
       if (local) {
@@ -361,7 +410,7 @@ async function handler(req: Request, ctx: Context) {
     if (resource === "exam-attempts" && path[1]) {
       if (req.method === "GET")
         return Response.json(
-          { data: await readAttempt(u, path[1]) },
+          { data: await readAttempt(u, path[1], url.searchParams.get("review") === "1") },
           { headers: { "Cache-Control": "no-store" } },
         );
       const body = await req.json();
@@ -410,6 +459,8 @@ async function handler(req: Request, ctx: Context) {
     if (e instanceof Prisma.PrismaClientKnownRequestError) {
       if (e.code === "P2025")
         return Response.json({ error: "Record not found" }, { status: 404 });
+      if (e.code === "P2002" && Array.isArray(e.meta?.target) && e.meta.target.includes("studentCode"))
+        return Response.json({ error: "This student ID is already in use. Choose a different ID." }, { status: 409 });
       if (e.code === "P2002" && Array.isArray(e.meta?.target) && e.meta.target.includes("teacherCode"))
         return Response.json({ error: "That Teacher ID is already in use." }, { status: 409 });
       if (e.code === "P2002" && Array.isArray(e.meta?.target) && e.meta.target.includes("classNumber"))

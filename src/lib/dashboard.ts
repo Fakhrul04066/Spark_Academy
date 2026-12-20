@@ -8,3 +8,9 @@ export function weekDays(day: string) {
   const monday = moveDay(day, -((weekday + 6) % 7));
   return Array.from({ length: 7 }, (_, index) => moveDay(monday, index));
 }
+
+export const defaultRevisionOffsets = [1, 3, 7, 21, 30] as const;
+
+export function defaultRevisionDates(day: string) {
+  return defaultRevisionOffsets.map((offset) => moveDay(day, offset));
+}

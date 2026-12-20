@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description:
     "Structured lessons, chapter exams, anonymous recorded Q&A and smart revision for better learning.",
   applicationName: "Spark Academy",
-  icons: { icon: "/spark-mark.svg?v=6" },
+  icons: { icon: "/spark-academy-logo.jpeg" },
 };
 export default function RootLayout({
   children,

@@ -3,11 +3,15 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { BLOOD_GROUPS } from "@/lib/profile";
 import { readBilling, recordFee, recordPayment } from "./billing";
-import { readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
+import { readPaymentSummary, readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
+import { sendReleasedExamResults } from "./exam-result-sms";
 import { hash } from "bcryptjs";
+import { deletePrivateObject } from "@/lib/integrations";
 import { db } from "@/lib/db";
 import { academicAccess, batchIds, type Actor } from "@/lib/auth";
 import { check, audit, HttpError } from "@/lib/security";
+import { defaultRevisionDates, moveDay, weekDays } from "@/lib/dashboard";
+import { learningResourceTypes } from "@/lib/learning-resources";
 import {
   anonymousQuestion,
   dhakaDate,
@@ -29,6 +33,8 @@ const day = z
     return !Number.isNaN(+d) && d.toISOString().slice(0, 10) === s;
   }, "Invalid date");
 const date = z.iso.datetime({ offset: true });
+const revisionDueDates = z.array(day).min(1).max(20)
+  .refine((dates) => new Set(dates).size === dates.length, "Revision dates must be unique");
 const videoLink = z
   .string()
   .refine((v) => {
@@ -55,8 +61,8 @@ const fields = {
   batches: z.object({ name: str, className: str }).strict(),
   subjects: z.object({ name: str }).strict(),
   chapters: z.object({ name: str, subjectId: id }).strict(),
-  enrollments: z.object({ userId: id, batchId: id }).strict(),
-  assignments: z.object({ userId: id, batchId: id, subjectId: id }).strict(),
+  enrollments: z.object({ userId: id, batchId: id, subjectIds: z.array(id).min(1).max(200) }).strict(),
+  assignments: z.object({ userId: id, batchId: id.optional(), batchIds: z.array(id).min(1).max(100).optional(), subjectId: id.optional(), subjectIds: z.array(id).min(1).max(200).optional() }).strict().refine((value) => Boolean(value.subjectId) !== Boolean(value.subjectIds) && Boolean(value.batchId) !== Boolean(value.batchIds), "Choose one or more subjects and batches."),
   lessons: z
     .object({
       title: str,
@@ -70,7 +76,7 @@ const fields = {
   resources: z
     .object({
       title: str,
-      type: z.enum(["PDF", "Slides", "Drive", "Website", "Notes"]),
+      type: z.enum(learningResourceTypes),
       url: resourceLink,
       chapterId: id,
       batchId: id,
@@ -122,6 +128,7 @@ const fields = {
       name: str,
       learningDate: day,
       status: z.enum(["RED", "YELLOW", "GREEN"]),
+      dueDates: revisionDueDates.optional(),
     })
     .strict(),
 };
@@ -160,8 +167,10 @@ export async function getData(
       return readTeacherPayments(u, params.get("teacherId"));
     case "class-records":
       check(u.role === "ADMIN" || u.role === "TEACHER");
+      if (u.role === "ADMIN" && params.has("teacherId") && !params.get("teacherId")) return [];
       return db.teacherClassRecord.findMany({
         where: u.role === "TEACHER" ? { teacherId: u.id } : {
+          ...(params.get("teacherId") ? { teacherId: params.get("teacherId")! } : {}),
           teacher: { name: { contains: q, mode: "insensitive" } },
         },
         include: {
@@ -196,13 +205,13 @@ export async function getData(
       const batches = await db.batch.findMany({ where: { id: { in: ids } } });
       const teachers = await db.user.findMany({
         where: {
-          role: "TEACHER",
+          role: { in: ["TEACHER", "ADMIN"] },
           active: true,
           ...(u.role === "ADMIN"
             ? {}
             : { assignments: { some: { batchId: { in: ids } } } }),
         },
-        select: { id: true, name: true },
+        select: { id: true, name: true, ...(u.role === "ADMIN" ? { classRateMinor: true } : {}) },
       });
       const students =
         u.role === "ADMIN"
@@ -212,7 +221,21 @@ export async function getData(
               take: 1000,
             })
           : [];
-      return { subjects, batches, teachers, students };
+      const assignmentTeachers = u.role === "ADMIN"
+        ? await db.user.findMany({
+            where: { role: { in: ["TEACHER", "ADMIN"] }, OR: [{ active: true }, { assignments: { some: {} } }, { classRecords: { some: {} } }] },
+            select: { id: true, name: true, teacherCode: true },
+            orderBy: { name: "asc" },
+          })
+        : [];
+      const resultExams = u.role === "ADMIN" && params.get("resultExams") === "1"
+        ? await db.exam.findMany({
+            where: { releaseAt: { lte: new Date() } },
+            select: { id: true, title: true, batch: { select: { name: true } } },
+            orderBy: [{ releaseAt: "desc" }, { id: "asc" }],
+          })
+        : [];
+      return { subjects, batches, teachers, students, assignmentTeachers, resultExams };
     }
     case "profile": {
       const profile = await db.user.findUnique({
@@ -234,18 +257,19 @@ export async function getData(
           emailReminders: true,
           role: true,
           avatarKey: true,
+          profilePhoto: { select: { userId: true } },
           enrollments: { include: { batch: true } },
         },
       });
       if (!profile) return null;
-      const { avatarKey, ...safe } = profile;
-      if (u.role !== "TEACHER") return { ...safe, hasAvatar: !!avatarKey };
+      const { avatarKey, profilePhoto, ...safe } = profile;
+      if (u.role !== "TEACHER") return { ...safe, hasAvatar: !!avatarKey || !!profilePhoto };
       const subjects = await db.subject.findMany({
         where: { assignments: { some: { userId: u.id } } },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       });
-      return { ...safe, hasAvatar: !!avatarKey, subjects };
+      return { ...safe, hasAvatar: !!avatarKey || !!profilePhoto, subjects };
     }
     case "students":
     case "teachers": {
@@ -256,7 +280,7 @@ export async function getData(
       if (batch) await academicAccess(u, batch);
       return db.user.findMany({
         where: {
-          role,
+          ...(resource === "teachers" && u.role === "ADMIN" ? { OR: [{ role: "TEACHER" as const }, { role: "ADMIN" as const, OR: [{ teacherCode: { not: null } }, { assignments: { some: {} } }, { classRecords: { some: {} } }] }] } : { role }),
           name: { contains: q, mode: "insensitive" },
           ...(batch
             ? { enrollments: { some: { batchId: batch } } }
@@ -274,6 +298,7 @@ export async function getData(
                 active: true,
                 studentCode: true,
                 teacherCode: true,
+                classRateMinor: true,
                 className: true,
                 group: true,
                 phone: true,
@@ -329,21 +354,33 @@ export async function getData(
         skip,
         take,
       });
-    case "enrollments":
+    case "enrollments": {
       check(u.role === "ADMIN");
-      return db.enrollment.findMany({
-        include: { user: { select: { name: true } }, batch: true },
-        skip,
-        take,
+      const batchId = params.get("batchId");
+      if (!batchId) return [];
+      const enrollments = await db.enrollment.findMany({
+        where: { batchId, user: { role: "STUDENT" } },
+        include: { user: { select: { id: true, name: true, studentCode: true } }, batch: true },
       });
+      const compare = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+      enrollments.sort((left, right) => {
+        const a = left.user.studentCode?.trim(); const b = right.user.studentCode?.trim();
+        if (!a || !b) return a ? -1 : b ? 1 : compare.compare(left.user.name, right.user.name) || compare.compare(left.id, right.id);
+        return compare.compare(a, b) || compare.compare(left.user.name, right.user.name) || compare.compare(left.id, right.id);
+      });
+      return enrollments.slice(skip, skip + take);
+    }
     case "assignments":
       check(u.role === "ADMIN");
+      if (!params.get("teacherId")) return [];
       return db.teacherAssignment.findMany({
+        where: { userId: params.get("teacherId")! },
         include: {
           user: { select: { name: true } },
           batch: true,
           subject: true,
         },
+        orderBy: { id: "asc" },
         skip,
         take,
       });
@@ -362,28 +399,62 @@ export async function getData(
       return db.learningResource.findMany({
         where: { ...academic, title: { contains: q, mode: "insensitive" } },
         include: { chapter: { include: { subject: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip,
         take,
       });
     case "routines": {
+      const weekOf = params.get("attendanceWeek");
+      if (weekOf !== null) {
+        check(u.role === "STUDENT");
+        const days = weekDays(day.parse(weekOf));
+        const startOfDay = (value: string) => new Date(value + "T00:00:00+06:00");
+        const [routines, records] = await Promise.all([
+          db.classRoutine.findMany({
+            where: {
+              batchId: { in: ids },
+              startsAt: { lt: startOfDay(moveDay(days[6], 1)) },
+              endsAt: { gt: startOfDay(days[0]) },
+            },
+            select: { batchId: true, startsAt: true, endsAt: true },
+          }),
+          db.attendanceRecord.findMany({
+            where: { userId: u.id, session: { batchId: { in: ids }, date: { in: days } } },
+            select: { present: true, session: { select: { date: true, batchId: true } } },
+          }),
+        ]);
+        return days.map((date) => {
+          const start = startOfDay(date);
+          const end = startOfDay(moveDay(date, 1));
+          const batches = new Set(routines
+            .filter((routine) => routine.startsAt < end && routine.endsAt > start)
+            .map((routine) => routine.batchId));
+          const marks = records.filter(({ session }) => session.date === date && batches.has(session.batchId));
+          const present = marks.some((record) => record.present);
+          const absent = marks.some((record) => !record.present);
+          return { date, status: absent ? (present ? "mixed" : "absent") : present ? "present" : null };
+        });
+      }
       const selectedDay = params.get("date") ? day.parse(params.get("date")) : null;
       const startsAt = selectedDay ? new Date(selectedDay + "T00:00:00+06:00") : null;
+      const selectedBatch = u.role === "ADMIN" ? params.get("batchId") : null;
+      if (u.role === "ADMIN" && params.has("batchId") && !selectedBatch) return [];
       return db.classRoutine.findMany({
         where: {
-          batchId: { in: ids },
+          batchId: selectedBatch ? { in: ids.filter((id) => id === selectedBatch) } : { in: ids },
           ...(u.role === "TEACHER" ? { teacherId: u.id } : {}),
           ...(startsAt ? {
             startsAt: { lt: new Date(+startsAt + 86_400_000) },
             endsAt: { gt: startsAt },
           } : {}),
         },
-        orderBy: { startsAt: "asc" },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
         skip,
         take,
       });
     }
-    case "exams":
-      return db.exam.findMany({
+    case "exams": {
+      const exams = await db.exam.findMany({
         where: {
           ...academic,
           ...(u.role === "STUDENT" ? { published: true } : {}),
@@ -407,6 +478,24 @@ export async function getData(
         skip,
         take,
       });
+      if (u.role !== "ADMIN" || !exams.length) return exams;
+      const smsCounts = await db.examResultSms.groupBy({
+        by: ["examId", "status", "gatewayCode"],
+        where: { examId: { in: exams.map((exam) => exam.id) } },
+        _count: { _all: true },
+      });
+      return exams.map((exam) => {
+        const resultSms: Record<string, number> = {};
+        const smsRejectionCodes = new Set<number>();
+        for (const row of smsCounts.filter((entry) => entry.examId === exam.id)) {
+          resultSms[row.status] = (resultSms[row.status] ?? 0) + row._count._all;
+          if (row.status === "REJECTED" && row.gatewayCode !== null) {
+            smsRejectionCodes.add(row.gatewayCode);
+          }
+        }
+        return { ...exam, resultSms, smsRejectionCodes: [...smsRejectionCodes].sort((a, b) => a - b) };
+      });
+    }
     case "exam-attempts":
       return db.examAttempt.findMany({
         where: { userId: u.id, submittedAt: null },
@@ -414,12 +503,15 @@ export async function getData(
         take,
       });
     case "results": {
+      if (u.role === "ADMIN" && params.has("examId") && !params.get("examId")) return [];
       const attempts = await db.examAttempt.findMany({
         where: {
           submittedAt: { not: null },
+          ...(u.role === "ADMIN" && params.get("examId") ? { examId: params.get("examId")! } : {}),
           exam: { ...academic, releaseAt: { lte: new Date() } },
         },
         include: {
+          user: { select: { name: true, studentCode: true } },
           exam: {
             select: {
               title: true,
@@ -437,6 +529,11 @@ export async function getData(
       }
       return attempts
         .filter((a) => u.role !== "STUDENT" || a.userId === u.id)
+        .filter((a) => {
+          const fields = [a.exam.title, a.exam.chapter.subject.name];
+          if (u.role !== "STUDENT") fields.push(a.user.name, a.user.studentCode ?? "");
+          return fields.some((field) => field.toLowerCase().includes(q.toLowerCase()));
+        })
         .slice(skip, skip + take)
         .map((a) => ({
           id: a.id,
@@ -455,17 +552,19 @@ export async function getData(
           ),
           startedAt: a.startedAt,
           submittedAt: a.submittedAt,
-          student:
-            u.role === "STUDENT" ? "You" : `Learner ${a.userId.slice(-5)}`,
+          student: u.role === "STUDENT" ? "You" : a.user.name,
+          studentCode: u.role === "STUDENT" ? null : a.user.studentCode,
+          attemptNumber: a.number,
         }));
     }
     case "attendance": {
       const batch = params.get("batchId"),
-        student = params.get("studentId");
+        student = params.get("studentId"), routineId = params.get("routineId");
       if (batch) await academicAccess(u, batch);
       return db.attendanceSession.findMany({
         where: {
           batchId: batch ? batch : { in: ids },
+          ...(routineId ? { routineId } : {}),
           ...(params.get("date") ? { date: params.get("date")! } : {}),
           ...(student && u.role === "ADMIN"
             ? { records: { some: { userId: student } } }
@@ -666,6 +765,8 @@ export async function getData(
         }),
       };
     case "dashboard": {
+      const adminPayments = u.role === "ADMIN" ? await readPaymentSummary(u) : null;
+      const teacherCount = u.role === "ADMIN" ? await db.user.count({ where: { OR: [{ role: "TEACHER" }, { role: "ADMIN", OR: [{ teacherCode: { not: null } }, { assignments: { some: {} } }, { classRecords: { some: {} } }] }] } }) : undefined;
       const attendance = await db.attendanceRecord.findMany({
         where:
           u.role === "STUDENT"
@@ -685,6 +786,7 @@ export async function getData(
         select: { score: true, total: true },
       });
       return {
+        ...(adminPayments ? { studentPaidMinor: adminPayments.studentPaidMinor, teacherUnpaidMinor: adminPayments.teacherUnpaidMinor, teacherCount } : {}),
         batches: ids.length,
         lessons: lessons.length,
         progress: percentage(
@@ -763,8 +865,10 @@ export async function mutate(
     "fee-charges": ["POST"],
     "fee-payments": ["POST"],
     profile: ["PATCH"],
-    students: ["POST", "PATCH"],
-    teachers: ["POST", "PATCH"],
+    "promote-teacher": ["POST"],
+    "grant-admin": ["POST"],
+    students: ["POST", "PATCH", "DELETE"],
+    teachers: ["POST", "PATCH", "DELETE"],
     progress: ["POST"],
     attendance: ["POST"],
     revision: ["POST", "PATCH"],
@@ -774,10 +878,11 @@ export async function mutate(
     "question-replies": ["POST"],
     feedback: ["POST", "PATCH"],
     exams: ["POST", "PATCH", "DELETE"],
+    "exam-result-sms-retry": ["POST"],
     batches: ["POST", "PATCH", "DELETE"],
     subjects: ["POST", "PATCH", "DELETE"],
     chapters: ["POST", "PATCH", "DELETE"],
-    enrollments: ["POST", "DELETE"],
+    enrollments: ["POST", "PATCH", "DELETE"],
     assignments: ["POST", "DELETE"],
     lessons: ["POST", "PATCH", "DELETE"],
     resources: ["POST", "PATCH", "DELETE"],
@@ -790,6 +895,13 @@ export async function mutate(
   );
   const raw = z.object({ id: id.optional() }).passthrough().parse(body);
   const target = raw.id;
+  if (resource === "exam-result-sms-retry") {
+    check(u.role === "ADMIN");
+    const examId = id.parse(target);
+    const outcome = await sendReleasedExamResults(examId);
+    check(outcome.enabled, 409, "Guardian SMS is disabled");
+    return { saved: true };
+  }
   if (resource === "teacher-payments") return updateTeacherPayment(u, body);
   if (resource === "class-records") {
     check(u.role === "ADMIN");
@@ -804,16 +916,16 @@ export async function mutate(
           const [whole, fraction = ""] = value.split(".");
           return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
         })
-        .pipe(z.number().max(100000000, "Class payment cannot exceed ৳1,000,000")),
+        .pipe(z.number().max(100000000, "Class payment cannot exceed ৳1,000,000")).optional(),
       date: day.refine((value) => value <= dhakaDate(), "A completed class cannot have a future date"),
       adminComment: z.string().trim().max(2000),
       payment: z.enum(["Unpaid", "Paid"]),
     }).strict().parse(body);
-    check((await db.user.findUnique({
-      where: { id: record.teacherId },
-      select: { role: true },
-    }))?.role === "TEACHER", 400, "Choose a teacher");
-    const data = { ...record, amountMinor: amountTaka, paid: payment === "Paid" };
+    const selectedTeacher = await db.user.findUnique({ where: { id: record.teacherId }, select: { role: true, active: true, classRateMinor: true } });
+    check(selectedTeacher?.active && ["TEACHER", "ADMIN"].includes(selectedTeacher.role), 400, "Choose an active teacher");
+    const amountMinor = amountTaka ?? selectedTeacher.classRateMinor;
+    check(amountMinor !== null, 400, "Set a per-class payment for this teacher or enter a class payment.");
+    const data = { ...record, amountMinor, paid: payment === "Paid" };
     const saved = await db.$transaction(async (tx) => {
       const row = method === "PATCH"
         ? await tx.teacherClassRecord.update({ where: { id: id.parse(recordId) }, data })
@@ -841,12 +953,73 @@ export async function mutate(
     await db.user.update({ where: { id: u.id }, data });
     return { saved: true };
   }
+  if (resource === "promote-teacher") {
+    check(u.role === "ADMIN");
+    const { email, teacherCode } = z.object({ email: z.email(), teacherCode: str.max(100) }).strict().parse(body);
+    return db.$transaction(async (tx) => {
+      const account = await tx.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, role: true } });
+      check(account?.role === "STUDENT", 404, "No student account found with that email.");
+      const changed = await tx.user.updateMany({ where: { id: account.id, role: "STUDENT" }, data: { role: "TEACHER", teacherCode, active: true, sessionVersion: { increment: 1 } } });
+      check(changed.count === 1, 409, "Account changed. Refresh and try again.");
+      await tx.auditLog.create({ data: { actorId: u.id, action: "account.promote-teacher", resource: account.id } });
+      return { saved: true };
+    });
+  }
+  if (resource === "grant-admin") {
+    check(u.role === "ADMIN");
+    const { teacherId } = z.object({ teacherId: id }).strict().parse(body);
+    return db.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({ where: { id: teacherId, role: "TEACHER", active: true, teacherCode: { not: null } }, data: { role: "ADMIN", sessionVersion: { increment: 1 } } });
+      check(changed.count === 1, 400, "Choose an active teacher with a teacher ID.");
+      await tx.auditLog.create({ data: { actorId: u.id, action: "account.grant_admin", resource: teacherId } });
+      return { saved: true };
+    });
+  }
   if (resource === "students" || resource === "teachers") {
     check(u.role === "ADMIN");
+    if (method === "DELETE") {
+      const { id: accountId, deleteHistory } = z.object({ id, deleteHistory: z.boolean().optional() }).strict().parse(body);
+      const isStudent = resource === "students";
+      const accountType = isStudent ? "student" : "teacher";
+      try {
+        await db.$transaction(async (tx) => {
+          const account = await tx.user.findUnique({ where: { id: accountId }, select: { role: true, avatarKey: true } });
+          check(account?.role === (isStudent ? "STUDENT" : "TEACHER"), 404, `${accountType} account not found.`);
+          if (!isStudent && deleteHistory) {
+            const attachments = await tx.audioAttachment.findMany({ where: { ownerId: accountId }, select: { key: true } });
+            await tx.feedbackReply.deleteMany({ where: { OR: [{ adminId: accountId }, { feedback: { teacherId: accountId } }] } });
+            await tx.teacherFeedback.deleteMany({ where: { teacherId: accountId } });
+            await tx.questionReply.deleteMany({ where: { userId: accountId } });
+            await tx.qaDiscussionComment.deleteMany({ where: { userId: accountId } });
+            await tx.qaThreadFollowUp.deleteMany({ where: { userId: accountId } });
+            await tx.teacherClassRecord.deleteMany({ where: { teacherId: accountId } });
+            await tx.classRoutine.deleteMany({ where: { teacherId: accountId } });
+            await tx.notification.deleteMany({ where: { userId: accountId } });
+            await tx.auditLog.deleteMany({ where: { actorId: accountId } });
+            await tx.audioAttachment.deleteMany({ where: { ownerId: accountId } });
+            await tx.examQuestionImage.deleteMany({ where: { ownerId: accountId } });
+            for (const key of [...attachments.map((item) => item.key), ...(account.avatarKey ? [account.avatarKey] : [])]) await deletePrivateObject(key);
+          }
+          if (isStudent) await tx.enrollment.deleteMany({ where: { userId: accountId } });
+          else await tx.teacherAssignment.deleteMany({ where: { userId: accountId } });
+          await tx.user.delete({ where: { id: accountId } });
+          await tx.auditLog.create({ data: { actorId: u.id, action: "account.delete", resource: accountId } });
+        }, { timeout: 30000 });
+      } catch (error) {
+        if ((error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") ||
+            (error instanceof Error && /violates RESTRICT setting of foreign key constraint/.test(error.message)))
+          throw new HttpError(409, `This ${accountType} has related history and cannot be deleted. Deactivate the account instead.`);
+        throw error;
+      }
+      return { saved: true };
+    }
     const teacherCode =
       resource === "teachers"
         ? z.string().trim().max(100).transform((value) => value || null).optional()
         : z.never().optional();
+    const classRateTaka = resource === "teachers"
+      ? z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter a valid per-class payment.").transform((value) => { const [whole, fraction = ""] = value.split("."); return Number(whole) * 100 + Number(fraction.padEnd(2, "0")); }).pipe(z.number().max(100000000)).optional()
+      : z.never().optional();
     if (method === "PATCH") {
       const data = z
         .object({
@@ -854,23 +1027,26 @@ export async function mutate(
           active: z.boolean().optional(),
           name: str.optional(),
           className: z.string().max(100).optional(),
-          studentCode: z.string().max(100).optional(),
+          studentCode: z.string().trim().max(100).transform((value) => value || null).optional(),
           group: z.string().max(100).optional(),
           phone: z.string().max(30).optional(),
           school: z.string().max(200).optional(),
           guardianName: z.string().max(200).optional(),
           guardianContact: z.string().max(100).optional(),
           teacherCode,
+          classRateTaka,
         })
         .strict()
         .parse(body);
-      const { id: uid, ...rest } = data;
+      const { id: uid, classRateTaka: rate, ...rest } = data;
       const user = await db.user.findUniqueOrThrow({ where: { id: uid } });
-      check(user.role === (resource === "students" ? "STUDENT" : "TEACHER"));
+      check(resource === "students" ? user.role === "STUDENT" : ["TEACHER", "ADMIN"].includes(user.role));
+      if (user.role === "ADMIN") check(data.active === undefined, 403, "Admin accounts cannot be activated or deactivated here.");
       await db.user.update({
         where: { id: uid },
         data: {
           ...rest,
+          ...(rate !== undefined ? { classRateMinor: rate } : {}),
           ...(data.active === false
             ? { sessionVersion: { increment: 1 } }
             : {}),
@@ -892,13 +1068,15 @@ export async function mutate(
         className: str.optional(),
         studentCode: str.optional(),
         teacherCode,
+        classRateTaka,
       })
       .strict()
       .parse(body);
-    const { password, ...rest } = data;
+    const { password, classRateTaka: rate, ...rest } = data;
     const created = await db.user.create({
       data: {
         ...rest,
+        ...(rate !== undefined ? { classRateMinor: rate } : {}),
         email: rest.email.toLowerCase(),
         role: resource === "students" ? "STUDENT" : "TEACHER",
         passwordHash: await hash(password, 12),
@@ -937,6 +1115,7 @@ export async function mutate(
       .object({
         batchId: id,
         date: day,
+        routineId: id.optional(),
         records: z
           .array(z.object({ userId: id, present: z.boolean() }).strict())
           .max(1000),
@@ -944,6 +1123,12 @@ export async function mutate(
       .strict()
       .parse(body);
     await academicAccess(u, data.batchId);
+    if (u.role === "TEACHER") check(data.routineId, 400, "Choose a scheduled class.");
+    if (data.routineId) {
+      const routine = await db.classRoutine.findUnique({ where: { id: data.routineId } });
+      check(routine && routine.batchId === data.batchId && dhakaDate(routine.startsAt) === data.date, 400, "Choose a class matching the batch and date.");
+      if (u.role === "TEACHER") check(routine.teacherId === u.id, 403, "Only the assigned teacher can record attendance for this class.");
+    }
     const students = await db.enrollment.findMany({
       where: { batchId: data.batchId },
       select: { userId: true },
@@ -959,11 +1144,10 @@ export async function mutate(
       "Duplicate attendance record",
     );
     await db.$transaction(async (tx) => {
-      const session = await tx.attendanceSession.upsert({
-        where: { batchId_date: { batchId: data.batchId, date: data.date } },
-        create: { batchId: data.batchId, date: data.date },
-        update: {},
-      });
+      await tx.$queryRaw`SELECT id FROM "Batch" WHERE id = ${data.batchId} FOR UPDATE`;
+      const session = data.routineId
+        ? await tx.attendanceSession.upsert({ where: { routineId: data.routineId }, create: { batchId: data.batchId, date: data.date, routineId: data.routineId, sessionKey: `routine:${data.routineId}` }, update: {} })
+        : (await tx.attendanceSession.findFirst({ where: { batchId: data.batchId, date: data.date, routineId: null, sessionKey: "" } })) ?? await tx.attendanceSession.create({ data: { batchId: data.batchId, date: data.date } });
       for (const r of data.records)
         await tx.attendanceRecord.upsert({
           where: {
@@ -989,6 +1173,10 @@ export async function mutate(
     check(schedule.topic.userId === u.id && !schedule.cancelled);
     await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "RevisionTopic" WHERE id = ${schedule.topicId} FOR UPDATE`;
+      const current = await tx.revisionSchedule.findUniqueOrThrow({
+        where: { id: data.id }, include: { topic: true },
+      });
+      check(!current.cancelled, 409, "This revision date has changed");
       await tx.revisionSchedule.update({
         where: { id: data.id },
         data: { completedAt: data.completed ? new Date() : null },
@@ -999,17 +1187,17 @@ export async function mutate(
       await tx.revisionTopic.update({
         where: { id: schedule.topicId },
         data: {
-          status: revisionProgress(schedules, schedule.topic.status),
+          status: revisionProgress(schedules, current.topic.status),
         },
       });
       await tx.googleSheetSyncJob.upsert({
         where: {
           topicId_version: {
             topicId: schedule.topicId,
-            version: schedule.topic.version,
+            version: current.topic.version,
           },
         },
-        create: { topicId: schedule.topicId, version: schedule.topic.version },
+        create: { topicId: schedule.topicId, version: current.topic.version },
         update: { status: "PENDING", attempts: 0 },
       });
     });
@@ -1019,15 +1207,43 @@ export async function mutate(
     check(u.role === "STUDENT");
     if (method === "PATCH") {
       const data = z
-        .object({ id, status: z.enum(["RED", "YELLOW", "GREEN"]) })
-        .strict()
+        .union([
+          z.object({ id, dueDates: revisionDueDates }).strict(),
+          z.object({ id, status: z.enum(["RED", "YELLOW", "GREEN"]) }).strict(),
+        ])
         .parse(body);
       return db.$transaction(
         async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "RevisionTopic" WHERE id = ${data.id} FOR UPDATE`;
           const old = await tx.revisionTopic.findUniqueOrThrow({
             where: { id: data.id },
+            include: { schedules: { where: { cancelled: false } } },
           });
           check(old.userId === u.id);
+          if ("dueDates" in data) {
+            check(data.dueDates.every((date) => date >= old.learningDate), 400, "Revision dates cannot be before the learning date");
+            const requested = new Set(data.dueDates);
+            const kept = old.schedules.filter((row) => row.completedAt || requested.has(row.dueDate));
+            const removed = old.schedules.filter((row) => !row.completedAt && !requested.has(row.dueDate));
+            const existing = new Set(kept.map((row) => row.dueDate));
+            const added = data.dueDates.filter((date) => !existing.has(date));
+            if (!removed.length && !added.length) return { saved: true };
+            const version = old.version + 1;
+            await tx.revisionSchedule.updateMany({
+              where: { id: { in: removed.map((row) => row.id) } }, data: { cancelled: true },
+            });
+            await tx.revisionSchedule.createMany({
+              data: added.map((dueDate) => ({ dueDate, topicId: old.id, version })),
+            });
+            await tx.revisionTopic.update({
+              where: { id: old.id },
+              data: { version, status: revisionProgress([
+                ...kept, ...added.map(() => ({ cancelled: false, completedAt: null })),
+              ], old.status) },
+            });
+            await tx.googleSheetSyncJob.create({ data: { topicId: old.id, version } });
+            return { saved: true };
+          }
           if (old.status === data.status) return { saved: true };
           const version = old.version + 1;
           const date = dhakaDate();
@@ -1054,12 +1270,13 @@ export async function mutate(
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
     }
-    const data = fields.revision.parse(body);
+    const { dueDates, ...data } = fields.revision.parse(body);
     check(
       data.learningDate <= dhakaDate(),
       400,
       "Learning date cannot be in the future",
     );
+    check(!dueDates || dueDates.every((date) => date >= data.learningDate), 400, "Revision dates cannot be before the learning date");
     const chapter = await db.chapter.findUniqueOrThrow({
       where: { id: data.chapterId },
     });
@@ -1076,7 +1293,7 @@ export async function mutate(
         data: { ...data, userId: u.id },
       });
       await tx.revisionSchedule.createMany({
-        data: revisionDates(data.learningDate, data.status).map((dueDate) => ({
+        data: (dueDates ?? defaultRevisionDates(data.learningDate)).map((dueDate) => ({
           topicId: topic.id,
           version: 1,
           dueDate,
@@ -1282,7 +1499,7 @@ export async function mutate(
         where: {
           userId: data.teacherId,
           batchId: { in: await batchIds(u) },
-          user: { active: true, role: "TEACHER" },
+          user: { active: true, role: { in: ["TEACHER", "ADMIN"] } },
         },
       }),
     );
@@ -1374,6 +1591,7 @@ export async function mutate(
   }
   if (resource === "enrollments") {
     const d = fields.enrollments.parse(data);
+    check(new Set(d.subjectIds).size === d.subjectIds.length && await db.subject.count({ where: { id: { in: d.subjectIds } } }) === d.subjectIds.length, 400, "Choose valid subjects.");
     check(
       (await db.user.findUniqueOrThrow({ where: { id: d.userId } })).role ===
         "STUDENT",
@@ -1384,8 +1602,7 @@ export async function mutate(
   if (resource === "assignments") {
     const d = fields.assignments.parse(data);
     check(
-      (await db.user.findUniqueOrThrow({ where: { id: d.userId } })).role ===
-        "TEACHER",
+      ["TEACHER", "ADMIN"].includes((await db.user.findUniqueOrThrow({ where: { id: d.userId } })).role),
       400,
       "Assign only teachers",
     );
@@ -1414,15 +1631,23 @@ export async function mutate(
       break;
     }
     case "enrollments":
-      result = await db.enrollment.create({
-        data: fields.enrollments.parse(data),
-      });
+      result = target
+        ? await db.enrollment.update({ where: { id: target }, data: { ...fields.enrollments.parse(data), restrictSubjects: true } })
+        : await db.enrollment.create({ data: { ...fields.enrollments.parse(data), restrictSubjects: true } });
       break;
-    case "assignments":
-      result = await db.teacherAssignment.create({
-        data: fields.assignments.parse(data),
+    case "assignments": {
+      const d = fields.assignments.parse(data);
+      const subjects = d.subjectIds ?? [d.subjectId!];
+      const batches = d.batchIds ?? [d.batchId!];
+      check(new Set(subjects).size === subjects.length && await db.subject.count({ where: { id: { in: subjects } } }) === subjects.length, 400, "Choose valid subjects.");
+      check(new Set(batches).size === batches.length && await db.batch.count({ where: { id: { in: batches } } }) === batches.length, 400, "Choose valid batches.");
+      check(subjects.length * batches.length <= 2000, 400, "Choose fewer subject and batch combinations.");
+      await db.$transaction(async (tx) => {
+        await tx.teacherAssignment.createMany({ data: batches.flatMap((batchId) => subjects.map((subjectId) => ({ userId: d.userId, batchId, subjectId }))), skipDuplicates: true });
+        await tx.auditLog.create({ data: { actorId: u.id, action: "record.save", resource: `assignments/${d.userId}` } });
       });
-      break;
+      return { saved: true };
+    }
     case "lessons": {
       const d = fields.lessons.parse(data);
       result = target
@@ -1493,7 +1718,9 @@ const examSchema = z
     id: id.optional(),
     title: str,
     batchId: id,
-    chapterId: id,
+    chapterId: id.optional(),
+    subjectId: id.optional(),
+    chapterName: str.optional(),
     durationMinutes: z.number().int().min(1).max(180),
     attemptLimit: z.number().int().min(1).max(5),
     published: z.boolean(),
@@ -1505,6 +1732,7 @@ const examSchema = z
         z
           .object({
             text: str,
+            imageId: id.optional().nullable(),
             marks: z.number().positive().max(100),
             options: z.array(str).min(4).max(8),
             correctOption: z.number().int().min(0).max(7),
@@ -1561,10 +1789,11 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
     }
   }
   const d = examSchema.parse(body);
-  const chapter = await db.chapter.findUniqueOrThrow({
-    where: { id: d.chapterId },
-  });
-  await academicAccess(u, d.batchId, chapter.subjectId);
+  check((!!d.chapterId && !d.subjectId && !d.chapterName) || (!d.chapterId && !!d.subjectId && !!d.chapterName), 400, "Choose a subject and enter a chapter name.");
+  const chapter = d.chapterId ? await db.chapter.findUniqueOrThrow({ where: { id: d.chapterId } }) : null;
+  const subjectId = chapter?.subjectId ?? d.subjectId!;
+  check(await db.subject.findUnique({ where: { id: subjectId }, select: { id: true } }), 400, "Choose a valid subject.");
+  await academicAccess(u, d.batchId, subjectId);
   check(
     new Date(d.startsAt) < new Date(d.endsAt) &&
       new Date(d.releaseAt) >= new Date(d.endsAt),
@@ -1576,9 +1805,21 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
     400,
     "Invalid correct option",
   );
-  const { id: examId, questions, ...data } = d;
+  const { id: examId, questions, chapterId, subjectId: _, chapterName, ...data } = d;
   const exam = await db.$transaction(
     async (tx) => {
+      const resolvedChapter = chapterId ? { id: chapterId } : await tx.chapter.upsert({
+        where: { subjectId_name: { subjectId, name: chapterName! } },
+        create: { subjectId, name: chapterName! }, update: {}, select: { id: true },
+      });
+      const imageIds = questions.map((q) => q.imageId).filter((value): value is string => !!value);
+      check(new Set(imageIds).size === imageIds.length, 400, "Use a different image for each question.");
+      if (imageIds.length) {
+        const validImages = await tx.examQuestionImage.count({ where: { id: { in: imageIds }, OR: [
+          { ownerId: u.id, question: null }, ...(examId ? [{ question: { examId } }] : []),
+        ] } });
+        check(validImages === imageIds.length, 400, "An exam image is unavailable.");
+      }
       if (examId) {
         check(
           !(await tx.examAttempt.count({ where: { examId } })),
@@ -1589,6 +1830,7 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
       }
       const qs = questions.map((q, i) => ({
         text: q.text,
+        imageId: q.imageId || null,
         marks: q.marks,
         correctOption: q.correctOption,
         order: i,
@@ -1597,9 +1839,9 @@ async function mutateExam(u: Actor, method: string, body: unknown) {
       return examId
         ? tx.exam.update({
             where: { id: examId },
-            data: { ...data, questions: { create: qs } },
+            data: { ...data, chapterId: resolvedChapter.id, questions: { create: qs } },
           })
-        : tx.exam.create({ data: { ...data, questions: { create: qs } } });
+        : tx.exam.create({ data: { ...data, chapterId: resolvedChapter.id, questions: { create: qs } } });
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -1739,32 +1981,37 @@ export async function attemptAction(
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
 }
-export async function readAttempt(u: Actor, attemptId: string) {
+export async function readAttempt(u: Actor, attemptId: string, reviewOnly = false) {
   const a = await db.examAttempt.findUniqueOrThrow({
     where: { id: attemptId },
     include: {
+      user: { select: { name: true, studentCode: true } },
       exam: {
         include: {
           questions: {
             include: { options: { orderBy: { order: "asc" } } },
             orderBy: { order: "asc" },
           },
+          chapter: { select: { subjectId: true } },
         },
       },
       answers: true,
     },
   });
-  check(a.userId === u.id);
-  await academicAccess(u, a.exam.batchId);
-  if (!a.submittedAt && new Date() > a.deadline) {
+  if (u.role === "STUDENT") check(a.userId === u.id);
+  await academicAccess(u, a.exam.batchId, a.exam.chapter.subjectId);
+  const now = new Date();
+  if (!reviewOnly && u.role === "STUDENT" && !a.submittedAt && now >= a.deadline) {
     await attemptAction(u, "submit", { id: a.id });
     return readAttempt(u, attemptId);
   }
-  const released = a.exam.releaseAt <= new Date() && !!a.submittedAt;
+  const released = a.exam.releaseAt <= now && !!a.submittedAt;
+  if (reviewOnly || u.role !== "STUDENT") check(released, 404, "Answer script is available after result release");
   return {
     id: a.id,
     title: a.exam.title,
     deadline: a.deadline,
+    serverTime: now,
     submittedAt: a.submittedAt,
     releaseAt: a.exam.releaseAt,
     answers: a.answers.map((x) => ({
@@ -1774,6 +2021,7 @@ export async function readAttempt(u: Actor, attemptId: string) {
     questions: a.exam.questions.map((q) => ({
       id: q.id,
       text: q.text,
+      imageId: q.imageId,
       marks: q.marks,
       options: q.options.map((o) => ({ text: o.text, order: o.order })),
       ...(released ? { correctOption: q.correctOption } : {}),
@@ -1786,6 +2034,8 @@ export async function readAttempt(u: Actor, attemptId: string) {
           wrong: a.answers.length - (a.correct ?? 0),
           attempted: a.answers.length,
           totalQuestions: a.exam.questions.length,
+          attemptNumber: a.number,
+          ...(u.role !== "STUDENT" ? { student: a.user } : {}),
           durationSeconds: Math.round((+a.submittedAt! - +a.startedAt) / 1000),
         }
       : {}),

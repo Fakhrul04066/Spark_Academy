@@ -1,7 +1,7 @@
 /* Dashboard craft follows Unslop by Damir Sokolovsky, CC BY 4.0.
    https://github.com/heydamir/unslop */
 .app-shell:has(.study-dashboard) {
-  background: #f5f7fa;
+  background: var(--site-page-background);
   font-family: Inter, "Anek Bangla", Arial, sans-serif;
 }
 .content:has(.study-dashboard) {
@@ -9,10 +9,10 @@
   padding: 32px;
 }
 .study-dashboard {
-  --desk-ink: #203448;
-  --desk-muted: #647183;
-  --desk-line: #e3e8ee;
-  --desk-accent: #17667b;
+  --desk-ink: var(--site-text);
+  --desk-muted: var(--site-muted);
+  --desk-line: var(--site-border);
+  --desk-accent: var(--site-accent);
   color: var(--desk-ink);
   display: grid;
   gap: 24px;
@@ -66,7 +66,7 @@
 }
 .study-dashboard .desk-heading h1 {
   margin: 0 0 8px;
-  font-size: 32px;
+  font-size: 1.875rem;
   line-height: 1.2;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -109,9 +109,9 @@
 .desk-overview {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: #fff;
+  background: var(--site-surface);
   border: 1px solid var(--desk-line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 .desk-teaching-links {
   display: grid;
@@ -151,7 +151,7 @@
   background: var(--desk-line);
 }
 .desk-metric > span {
-  font-size: 12px;
+  font-size: .875rem;
   color: var(--desk-muted);
 }
 .desk-metric strong {
@@ -168,25 +168,19 @@
 .desk-metric:hover strong {
   color: var(--desk-accent);
 }
-.desk-main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
+.desk-main-grid,
 .desk-secondary-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 .desk-panel {
   min-width: 0;
   border: 1px solid var(--desk-line);
-  border-radius: 16px;
-  background: #fff;
+  border-radius: 12px;
+  background: var(--site-surface);
   padding: 24px;
-  box-shadow: 0 2px 8px #20344803;
 }
 .desk-panel-heading {
   display: flex;
@@ -195,7 +189,7 @@
   gap: 16px;
 }
 .study-dashboard .desk-panel-heading h2 {
-  font-size: 18px;
+  font-size: 1.25rem;
   line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -243,7 +237,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  background: #fff;
+  background: var(--site-surface);
   border: 1px solid var(--desk-line);
   border-radius: 8px;
   color: var(--desk-muted);
@@ -257,7 +251,7 @@
   margin-right: 4px;
 }
 .desk-calendar-toolbar button:hover {
-  background: #f3f6f8;
+  background: var(--site-surface-raised);
 }
 .desk-date-picker {
   position: relative;
@@ -289,7 +283,7 @@
   justify-content: center;
   gap: 4px;
   min-height: 76px;
-  background: #f6f8fa;
+  background: var(--site-surface-raised);
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--desk-muted);
@@ -312,6 +306,21 @@
 .desk-week button.is-selected > strong {
   color: #fff;
 }
+.desk-week button[data-attendance] {
+  color: #fff;
+}
+.desk-week button[data-attendance="present"] {
+  background: #20573d;
+}
+.desk-week button[data-attendance="absent"] {
+  background: #732f39;
+}
+.desk-week button[data-attendance="mixed"] {
+  background: linear-gradient(110deg, #20573d 50%, #732f39 50%);
+}
+.desk-week button.is-selected[data-attendance] {
+  border-color: var(--site-accent);
+}
 .desk-week i {
   width: 4px;
   height: 4px;
@@ -322,7 +331,7 @@
   background: currentColor;
 }
 .desk-week button:not(.is-selected):hover {
-  border-color: #b6c9d1;
+  border-color: var(--site-control-border);
 }
 .desk-agenda-caption {
   margin-top: 24px;
@@ -421,13 +430,35 @@
   white-space: nowrap;
   padding-top: 4px;
 }
+.desk-attendance {
+  --attendance-present: #55a98b;
+  --attendance-absent: #de777b;
+}
 .desk-attendance-value {
   margin-block: 24px 20px;
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
 }
-.desk-attendance-value > strong {
-  font-size: 44px;
+.desk-attendance-chart {
+  display: grid;
+  place-items: center;
+  width: min(160px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-color: var(--desk-line);
+}
+.desk-attendance-chart > strong {
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: baseline;
+  width: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--site-surface);
+  font-size: 32px;
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -443,22 +474,11 @@
   font-size: 12px;
   color: var(--desk-muted);
 }
-.desk-attendance-bar {
-  height: 8px;
-  border-radius: 4px;
-  background: #e9edf1;
-  overflow: hidden;
-}
-.desk-attendance-bar > span {
-  display: block;
-  height: 100%;
-  background: #40856e;
-  border-radius: 4px;
-}
 .desk-attendance-counts {
   display: flex;
+  justify-content: center;
   gap: 24px;
-  margin-block: 16px 24px;
+  margin-block: 16px 0;
 }
 .desk-attendance-counts > div {
   display: flex;
@@ -478,77 +498,10 @@
   height: 6px;
   border-radius: 50%;
   flex: none;
-  background: #40856e;
+  background: var(--attendance-present);
 }
 .desk-absent-dot {
-  background: #b48076;
-}
-.desk-attendance-history {
-  border-block: 1px solid var(--desk-line);
-}
-.desk-attendance-history summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  padding-block: 12px;
-  list-style: none;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.desk-attendance-history summary::-webkit-details-marker {
-  display: none;
-}
-.desk-attendance-history[open] summary > svg {
-  transform: rotate(90deg);
-}
-.desk-attendance-history ul {
-  list-style: none;
-  padding: 0;
-}
-.desk-attendance-history li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 12px;
-  border-top: 1px solid #edf0f3;
-}
-.desk-attendance-history li > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.desk-attendance-history li strong {
-  font-size: 12px;
-  font-weight: 500;
-}
-.desk-attendance-history li > div > span {
-  color: var(--desk-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.desk-mark-present,
-.desk-mark-absent,
-.desk-mark-neutral {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  font-size: 12px;
-  color: #276c50;
-}
-.desk-mark-absent {
-  color: #98574c;
-}
-.desk-mark-neutral {
-  color: var(--desk-muted);
-}
-.study-dashboard .desk-attendance-note {
-  font-size: 12px;
-  color: var(--desk-muted);
-  margin-top: 16px;
-  line-height: 20px;
+  background: var(--attendance-absent);
 }
 .desk-subjects {
   display: grid;
@@ -575,7 +528,7 @@
 .desk-progress-track {
   height: 6px;
   border-radius: 4px;
-  background: #edf0f3;
+  background: var(--site-border);
   overflow: hidden;
 }
 .desk-progress-track > span {
@@ -702,7 +655,7 @@
   color: var(--desk-muted);
 }
 .desk-question-list .desk-answered {
-  color: #276c50;
+  color: #8be3ad;
 }
 .desk-exams {
   display: grid;
@@ -711,7 +664,7 @@
   margin-top: 24px;
 }
 .desk-exams > a {
-  border-left: 2px solid #b8c7d0;
+  border-left: 2px solid var(--site-control-border);
   padding-left: 16px;
 }
 .study-dashboard .desk-exams h3 {
@@ -748,7 +701,7 @@
 }
 .desk-load-more {
   display: block;
-  background: #fff;
+  background: var(--site-surface);
   border: 1px solid var(--desk-line);
   border-radius: 8px;
   padding: 8px 12px;
@@ -759,7 +712,7 @@
 }
 .desk-inline-error {
   font-size: 12px;
-  color: #a13c3c;
+  color: #ff9d9d;
   padding-block: 20px;
 }
 .desk-inline-error button {
@@ -778,7 +731,6 @@
   }
   .desk-main-grid,
   .desk-secondary-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: 20px;
   }
   .desk-metric {
@@ -823,7 +775,7 @@
     gap: 16px;
   }
   .study-dashboard .desk-heading h1 {
-    font-size: 28px;
+    font-size: 1.25rem;
   }
   .desk-heading-actions {
     flex-direction: row;
@@ -853,7 +805,7 @@
     border-radius: 12px;
   }
   .study-dashboard .desk-panel-heading h2 {
-    font-size: 17px;
+    font-size: 1.25rem;
   }
   .desk-panel-heading {
     gap: 12px;

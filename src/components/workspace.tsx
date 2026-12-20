@@ -5,6 +5,7 @@ import { StudyDashboard } from "./study-dashboard";
 import { StudentBilling } from "./billing";
 import { ClassRecordDetails, TeacherClasses, type ClassRecord } from "./teacher-classes";
 import { BLOOD_GROUPS } from "@/lib/profile";
+import { learningResourceTypes } from "@/lib/learning-resources";
 
 import Link from "next/link";
 
@@ -24,11 +25,15 @@ import {
   Users,
   Clock,
   Download,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { navigation } from "@/lib/navigation";
 
 import { dhakaDate } from "@/lib/domain";
+import { defaultRevisionDates, defaultRevisionOffsets, moveDay, weekDays } from "@/lib/dashboard";
+import routineCalendarStyles from "./routine-calendar.module.css";
 
 import { VoiceRecorder, PrivateAudio } from "./voice-recorder";
 
@@ -75,6 +80,7 @@ const forms: Record<string, Field[]> = {
   teachers: [
     { key: "name", label: "Full name" },
     { key: "teacherCode", label: "Teacher ID", required: false },
+    { key: "classRateTaka", label: "Per-class payment (৳)", type: "money" },
     { key: "email", label: "Email address", type: "email" },
     {
       key: "password",
@@ -100,8 +106,6 @@ const forms: Record<string, Field[]> = {
 
   assignments: [
     { key: "userId", label: "Teacher", source: "teachers" },
-    { key: "batchId", label: "Batch", source: "batches" },
-    { key: "subjectId", label: "Subject", source: "subjects" },
   ],
 
   lessons: [
@@ -118,7 +122,7 @@ const forms: Record<string, Field[]> = {
     {
       key: "type",
       label: "Resource type",
-      options: ["PDF", "Slides", "Drive", "Website", "Notes"],
+      options: [...learningResourceTypes],
     },
     { key: "batchId", label: "Batch", source: "batches" },
     { key: "chapterId", label: "Chapter", source: "chapters" },
@@ -225,7 +229,10 @@ export function Workspace({
     [showForm, setShowForm] = useState(false),
     [filter, setFilter] = useState("all"),
     [batchFilter, setBatchFilter] = useState(""),
+    [teacherFilter, setTeacherFilter] = useState(""),
+    [examFilter, setExamFilter] = useState(""),
     [dateFilter, setDateFilter] = useState(""),
+    [routineDate, setRoutineDate] = useState(() => dhakaDate()),
     [studentFilter, setStudentFilter] = useState("");
 
   const requestId = useRef(0);
@@ -238,15 +245,15 @@ export function Workspace({
     setLoading(true);
     setError("");
     try {
-      if (module === "attempt") {
+      if (module === "attempt" || (module === "results" && recordId)) {
         setData({});
         return;
       }
       const [d, c] = await Promise.all([
         api(
-          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${dateFilter}&studentId=${encodeURIComponent(studentFilter)}`,
+          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${role === "ADMIN" && module === "routines" ? routineDate : dateFilter}&studentId=${encodeURIComponent(studentFilter)}&teacherId=${encodeURIComponent(teacherFilter)}${role === "ADMIN" && module === "results" ? `&examId=${encodeURIComponent(examFilter)}` : ""}`,
         ),
-        api("catalog"),
+        api(role === "ADMIN" && module === "results" ? "catalog?resultExams=1" : "catalog"),
       ]);
       if (sequence !== requestId.current) return;
       setData(d);
@@ -254,24 +261,21 @@ export function Workspace({
       if (module === "dashboard") {
         const [
           progress,
-          attendance,
           exams,
           results,
           revisions,
           questions,
         ] = await Promise.all([
           role === "TEACHER" ? [] : api("progress"),
-          role === "TEACHER" ? [] : api("attendance"),
           api("exams?open=true"),
           role === "TEACHER" ? [] : api("results"),
-          role === "TEACHER" ? [] : api("revision-schedules"),
+          role === "STUDENT" ? api("revision-schedules") : [],
           role === "TEACHER" ? [] : api("questions"),
         ]);
         if (sequence === requestId.current)
           setCatalog({
             ...c,
             progress,
-            attendance,
             exams,
             results,
             revisions,
@@ -284,7 +288,7 @@ export function Workspace({
     } finally {
       if (sequence === requestId.current) setLoading(false);
     }
-  }, [endpoint, page, query, module, role, batchFilter, dateFilter, studentFilter]);
+  }, [endpoint, page, query, module, recordId, role, batchFilter, dateFilter, studentFilter, teacherFilter, examFilter, routineDate]);
 
   useEffect(() => {
     load();
@@ -300,6 +304,8 @@ export function Workspace({
     setSearch("");
     setFilter("all");
     setBatchFilter("");
+    setTeacherFilter("");
+    setExamFilter("");
     setDateFilter("");
     setStudentFilter("");
     setSuccess("");
@@ -322,17 +328,19 @@ export function Workspace({
     }
   }
 
-  const title =
+  const sparkHub = role !== "ADMIN" && (module === "lessons" || module === "resources");
+  const title = sparkHub ? "Spark Hub" :
     navigation[role].find(([key]) => key === module)?.[1] || "Examination";
 
   const canCreate =
     role === "ADMIN"
-      ? !!forms[module] || module === "exams"
+      ? (module !== "feedback" && !!forms[module]) || module === "exams"
       : role === "TEACHER"
         ? ["lessons", "resources", "exams"].includes(module)
         : ["questions", "revision", "feedback"].includes(module);
 
-  if (module === "attempt" && recordId) return <ExamRunner id={recordId} />;
+  if (recordId && (module === "attempt" || module === "results"))
+    return <ExamRunner key={recordId} id={recordId} role={role} reviewOnly={module === "results"} />;
 
   return (
     <>
@@ -341,7 +349,9 @@ export function Workspace({
           <span className="eyebrow">SPARK ACADEMY / {role.toLowerCase()}</span>
           <h1 className="mt-2">{title}</h1>
           {!teacherClasses && module !== "class-records" && <p>
-            {module === "dashboard"
+            {sparkHub
+              ? "YouTube classes, simulations, class notes and lecture sheets from your teachers."
+              : module === "dashboard"
               ? `Welcome back, ${name.split(" ")[0]}. Let’s make today count.`
               : module === "questions"
                 ? "A safe space for thoughtful questions and recorded answers."
@@ -360,7 +370,9 @@ export function Workspace({
           >
             <Plus size={16} />
             Add{" "}
-            {module === "revision"
+            {sparkHub
+              ? module === "lessons" ? "YouTube class" : "study material"
+              : module === "revision"
               ? "topic"
               : module === "questions"
                 ? "question"
@@ -372,6 +384,17 @@ export function Workspace({
           </button>
         )}
       </div>}
+
+      {sparkHub && (
+        <nav className="flex flex-wrap gap-2 mb-5" aria-label="Spark Hub sections">
+          <Link className={`btn ${module === "lessons" ? "" : "secondary"}`} href={`${base}/lessons`} aria-current={module === "lessons" ? "page" : undefined}>
+            YouTube classes
+          </Link>
+          <Link className={`btn ${module === "resources" ? "" : "secondary"}`} href={`${base}/resources`} aria-current={module === "resources" ? "page" : undefined}>
+            Simulations &amp; study materials
+          </Link>
+        </nav>
+      )}
 
       {error && (
         <div role="alert" className="error mb-5">
@@ -433,6 +456,7 @@ export function Workspace({
                         ]
                       : [
                           { key: "teacherCode", label: "Teacher ID", required: false },
+                          { key: "classRateTaka", label: "Per-class payment (৳)", type: "money" },
                         ]),
                     { key: "phone", label: "Phone", required: false },
                     {
@@ -590,6 +614,37 @@ export function Workspace({
                   </div>
                 </div>
 
+                {["enrollments", "routines"].includes(module) && role === "ADMIN" && (
+                  <label className="label card mb-5">Select a batch
+                    <select className="input" aria-label="Select a batch" value={batchFilter} onChange={(event) => { setBatchFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose a batch</option>
+                      {catalog.batches?.map((batch: Row) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {module === "routines" && role === "ADMIN" && batchFilter && (
+                  <RoutineCalendar selected={routineDate} onSelect={(value) => { setRoutineDate(value); setPage(1); }} />
+                )}
+
+                {["assignments", "class-records"].includes(module) && role === "ADMIN" && (
+                  <label className="label card mb-5">Select a teacher
+                    <select className="input" aria-label="Select a teacher" value={teacherFilter} onChange={(event) => { setTeacherFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose a teacher</option>
+                      {(catalog.assignmentTeachers || []).map((teacher: Row) => <option key={teacher.id} value={teacher.id}>{teacher.name}{teacher.teacherCode ? ` · ${teacher.teacherCode}` : ""}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {module === "results" && role === "ADMIN" && (
+                  <label className="label card mb-5">Select an exam
+                    <select className="input" aria-label="Select an exam" value={examFilter} onChange={(event) => { setExamFilter(event.target.value); setPage(1); }}>
+                      <option value="">Choose an exam</option>
+                      {(catalog.resultExams || []).map((exam: Row) => <option key={exam.id} value={exam.id}>{exam.title} · {exam.batch.name}</option>)}
+                    </select>
+                  </label>
+                )}
+
                 {module === "attendance" && role === "ADMIN" && (
                   <div className="card grid three mb-5">
                     <label className="label">
@@ -644,6 +699,7 @@ export function Workspace({
                 )}
                 {module === "attendance" && role !== "STUDENT" && (
                   <AttendanceForm
+                    role={role}
                     catalog={catalog}
                     save={(body) => act("attendance", "POST", body)}
                   />
@@ -653,7 +709,25 @@ export function Workspace({
                   <Empty
                     title="Nothing here yet"
                     text={
-                      canCreate
+                      module === "routines" && role === "ADMIN" && !batchFilter
+                        ? "Choose a batch to view its class routine."
+                        : module === "routines" && role === "ADMIN"
+                        ? "There are no classes for this batch on the selected day."
+                        : module === "results" && role === "ADMIN" && !examFilter
+                        ? "Choose an exam to view its results."
+                        : module === "results" && role === "ADMIN"
+                        ? "There are no results for this exam on this page."
+                        : module === "class-records" && role === "ADMIN" && !teacherFilter
+                        ? "Choose a teacher to view their class records."
+                        : module === "class-records" && role === "ADMIN"
+                        ? "This teacher has no class records on this page."
+                        : module === "assignments" && !teacherFilter
+                        ? "Choose a teacher to view their assignments."
+                        : module === "assignments"
+                        ? "This teacher has no assignments on this page."
+                        : module === "enrollments" && !batchFilter
+                        ? "Choose a batch to view its enrolled students."
+                        : canCreate
                         ? "Add the first record to get started."
                         : "Your assigned information will appear here once it is available."
                     }
@@ -767,8 +841,28 @@ export function Workspace({
                                 <p className="footnote">
                                   Results: {when(r.releaseAt)} Dhaka
                                 </p>
+                                {role === "ADMIN" && r.resultSms && Object.keys(r.resultSms).length > 0 && (
+                                  <p className="footnote">
+                                    Guardian SMS · {r.resultSms.SUBMITTED ?? 0} submitted ·{" "}
+                                    {r.resultSms.INVALID_CONTACT ?? 0} missing or invalid number ·{" "}
+                                    {r.resultSms.REJECTED ?? 0} rejected ·{" "}
+                                    {r.resultSms.UNKNOWN ?? 0} unconfirmed ·{" "}
+                                    {r.resultSms.PROCESSING ?? 0} processing
+                                    {r.smsRejectionCodes?.length > 0 && (
+                                      <> · BulkSMSBD codes {r.smsRejectionCodes.join(", ")}</>
+                                    )}
+                                  </p>
+                                )}
                                 {role !== "STUDENT" && (
                                   <div className="flex mt-4">
+                                    {role === "ADMIN" && r.resultSms?.REJECTED > 0 && (
+                                      <button
+                                        className="btn secondary small"
+                                        onClick={() => act("exam-result-sms-retry", "POST", { id: r.id })}
+                                      >
+                                        Retry rejected SMS
+                                      </button>
+                                    )}
                                     <button
                                       className="btn secondary small"
                                       onClick={() =>
@@ -980,56 +1074,11 @@ export function Workspace({
                                 )}
                               </>
                             ) : module === "revision" ? (
-                              <>
-                                <div className="row">
-                                  <div
-                                    className="revision-lights"
-                                    aria-label={`Revision progress: ${r.status.toLowerCase()}`}
-                                  >
-                                    {["RED", "YELLOW", "GREEN"].map((color) => (
-                                      <span
-                                        key={color}
-                                        className={`revision-light ${color} ${r.status === color ? "active" : ""}`}
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className={`status ${r.status}`}>
-                                    {r.status}
-                                  </span>
-                                  <span className="footnote">
-                                    Automatic · based on completed revisions
-                                  </span>
-                                </div>
-                                <h3 className="mt-4">{r.name}</h3>
-                                <p className="text-xs mt-2">
-                                  {r.chapter.subject.name} / {r.chapter.name} ·
-                                  Learned {r.learningDate}
-                                </p>
-                                <div className="timeline">
-                                  {r.schedules
-                                    .filter((s: Row) => !s.cancelled)
-                                    .map((s: Row) => (
-                                      <RevisionDate
-                                        key={s.id}
-                                        date={s.dueDate}
-                                        topic={r.name}
-                                        completed={!!s.completedAt}
-                                        onSave={(completed) =>
-                                          act("revision-schedules", "PATCH", {
-                                            id: s.id,
-                                            completed,
-                                          })
-                                        }
-                                      />
-                                    ))}
-                                </div>
-                                {r.status === "GREEN" && (
-                                  <p className="footnote">
-                                    All revisions complete. Your history is
-                                    preserved.
-                                  </p>
-                                )}
-                              </>
+                              <RevisionCard
+                                record={r}
+                                save={(id, completed) => act("revision-schedules", "PATCH", { id, completed })}
+                                saveDates={(dueDates) => act("revision", "PATCH", { id: r.id, dueDates })}
+                              />
                             ) : module === "notifications" ? (
                               <div className="row">
                                 <div>
@@ -1096,7 +1145,7 @@ export function Workspace({
                                   </span>
                                 </div>
                                 <p className="mt-3">
-                                  {r.student} · {r.subject}
+                                  {r.student}{r.studentCode && ` (${r.studentCode})`} · {r.subject} · Attempt {r.attemptNumber}
                                 </p>
                                 <div className="flex mt-4">
                                   <strong className="text-2xl">
@@ -1106,10 +1155,9 @@ export function Workspace({
                                     {r.percentage}%
                                   </span>
                                 </div>
-                                <p className="footnote mt-3">
-                                  Competition ranking; tied scores share a
-                                  position.
-                                </p>
+                                <Link className="btn secondary small mt-4" href={`/${role.toLowerCase()}/results/${r.id}`}>
+                                  View answer script
+                                </Link>
                               </>
                             ) : module === "revision-schedules" ? (
                               <div className="row">
@@ -1145,6 +1193,7 @@ export function Workspace({
                                 <p className="mt-2">
                                   {[
                                     r.email,
+                                    module === "enrollments" && (r.user?.studentCode ? `Student ID: ${r.user.studentCode}` : "No student ID"),
                                     module === "teachers" && r.teacherCode,
                                     r.className,
                                     r.subject?.name,
@@ -1153,6 +1202,9 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
+                                {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? (catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id)).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
+                                {module === "teachers" && <p className="mt-2">Per-class payment: {r.classRateMinor == null ? "Not set" : `৳${(r.classRateMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}`}</p>}
+                                {module === "teachers" && r.role === "ADMIN" && <p className="mt-2">Admin &amp; teacher</p>}
                                 {r.active !== undefined && (
                                   <span className="status mt-3">
                                     {r.active ? "Active" : "Inactive"}
@@ -1174,8 +1226,18 @@ export function Workspace({
                                   Edit details
                                 </button>
                               )}
+                            {role === "ADMIN" && module === "teachers" && r.role === "TEACHER" && r.active && <button className="btn secondary small mt-4" onClick={() => { if (confirm(`Give ${r.name} (${r.email}) full administrator access? They will retain their teacher workspace.`)) void act("grant-admin", "POST", { teacherId: r.id }); }}>Make admin</button>}
+                            {role === "ADMIN" && ["students", "teachers"].includes(module) && r.role !== "ADMIN" && (
+                              <button className="btn danger small mt-4" onClick={() => {
+                                const teacher = module === "teachers";
+                                const message = teacher
+                                  ? `Permanently delete ${r.name} (${r.email}) and their related history? This removes teaching assignments, class and payment records, routines, Q&A replies, feedback and notifications. This cannot be undone.`
+                                  : `Permanently delete ${r.name} (${r.email})? This removes the account and its enrollments. Accounts with related history cannot be deleted.`;
+                                if (confirm(message)) void act(module, "DELETE", { id: r.id, ...(teacher ? { deleteHistory: true } : {}) });
+                              }}>Delete account</button>
+                            )}
                             {role === "ADMIN" &&
-                              ["students", "teachers"].includes(module) && (
+                              ["students", "teachers"].includes(module) && r.role !== "ADMIN" && (
                                 <button
                                   className="btn secondary small mt-4"
                                   onClick={() => {
@@ -1208,7 +1270,7 @@ export function Workspace({
                                 "assignments",
                               ].includes(module) && (
                                 <div className="flex mt-4 border-t border-slate-100 pt-4">
-                                  {!["enrollments", "assignments"].includes(
+                                  {!["assignments"].includes(
                                     module,
                                   ) && (
                                     <button
@@ -1247,7 +1309,7 @@ export function Workspace({
                   </div>
                 )}
 
-                {Array.isArray(data) && (
+                {Array.isArray(data) && (module !== "enrollments" || !!batchFilter) && (module !== "routines" || role !== "ADMIN" || !!batchFilter) && (module !== "results" || role !== "ADMIN" || !!examFilter) && (
                   <div className="row mt-6">
                     <button
                       className="btn secondary small"
@@ -1273,6 +1335,26 @@ export function Workspace({
       )}
     </>
   );
+}
+
+function RoutineCalendar({ selected, onSelect }: { selected: string; onSelect: (date: string) => void }) {
+  const label = (value: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(value + "T12:00:00Z"));
+  const today = dhakaDate();
+  return <section className={`card mb-5 ${routineCalendarStyles.calendar}`} aria-label="Class routine calendar">
+    <div className={routineCalendarStyles.toolbar}>
+      <strong>{label(selected, { month: "long", year: "numeric" })}</strong>
+      <div className={routineCalendarStyles.controls}>
+        <button type="button" className="btn secondary small" onClick={() => onSelect(today)}>Today</button>
+        <button type="button" className="btn secondary small" aria-label="Previous week" onClick={() => onSelect(moveDay(selected, -7))}><ChevronLeft size={16} /></button>
+        <button type="button" className="btn secondary small" aria-label="Next week" onClick={() => onSelect(moveDay(selected, 7))}><ChevronRight size={16} /></button>
+        <label className={routineCalendarStyles.picker}><CalendarDays size={16} /><input type="date" aria-label="Routine date" value={selected} onChange={(event) => { if (event.target.value) onSelect(event.target.value); }} /></label>
+      </div>
+    </div>
+    <div className={routineCalendarStyles.week} aria-label="Choose a routine day">
+      {weekDays(selected).map((day) => <button type="button" key={day} aria-pressed={day === selected} aria-label={label(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} onClick={() => onSelect(day)}><span>{label(day, { weekday: "short" })}</span><strong>{label(day, { day: "numeric" })}</strong>{day === today && <span>Today</span>}</button>)}
+    </div>
+    <p className="muted mt-3">{label(selected, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Asia/Dhaka</p>
+  </section>;
 }
 
 function Empty({ title, text }: { title: string; text: string }) {
@@ -1311,6 +1393,106 @@ function GenericTable({ data }: { data: Row[] }) {
   );
 }
 
+function RevisionCard({
+  record,
+  save,
+  saveDates,
+}: {
+  record: Row;
+  save: (id: string, completed: boolean) => Promise<boolean>;
+  saveDates: (dates: string[]) => Promise<boolean>;
+}) {
+  const [editingDates, setEditingDates] = useState(false);
+  const [savingDates, setSavingDates] = useState(false);
+  const schedule: Row[] = record.schedules.filter((item: Row) => !item.cancelled);
+  const completed = schedule.filter((item) => item.completedAt).length;
+  const learned = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })
+    .format(new Date(record.learningDate + "T00:00:00+06:00"));
+
+  return (
+    <div className="revision-card">
+      <header className="revision-card-heading">
+        <div>
+          <h3>{record.name}</h3>
+          <p>{record.chapter.subject.name} / {record.chapter.name}</p>
+        </div>
+        <div className="revision-card-status">
+          <span className="revision-stage" data-stage={record.status}>
+            {record.status === "GREEN" ? "Green" : record.status === "YELLOW" ? "Yellow" : "Red"}
+          </span>
+          {schedule.length > 0 && <span className="revision-count">{completed}/{schedule.length} done</span>}
+        </div>
+      </header>
+      <p className="revision-learned">Learned {learned}</p>
+      {schedule.length ? (
+        <ul className="revision-schedule" aria-label={`Revision dates for ${record.name}`}>
+          {schedule.map((item) => (
+            <li key={item.id}>
+              <RevisionDate date={item.dueDate} topic={record.name} completed={!!item.completedAt}
+                onSave={(checked) => save(item.id, checked)} />
+            </li>
+          ))}
+        </ul>
+      ) : <p className="revision-learned">No revisions scheduled</p>}
+      {editingDates ? (
+        <form className="form mt-3" onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const dates = form.get("revisionPlan") === "custom"
+            ? form.getAll("dueDates").map(String) : defaultRevisionDates(record.learningDate);
+          setSavingDates(true);
+          try {
+            if (await saveDates(dates)) setEditingDates(false);
+          } finally {
+            setSavingDates(false);
+          }
+        }}>
+          <RevisionDatesFields initial={schedule.filter((item) => !item.completedAt).map((item) => item.dueDate)} min={record.learningDate} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn small" disabled={savingDates}>Save dates</button>
+            <button type="button" className="btn secondary small" onClick={() => setEditingDates(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="btn secondary small mt-3" onClick={() => setEditingDates(true)}>Edit dates</button>
+      )}
+    </div>
+  );
+}
+
+function RevisionDatesFields({ initial, min }: { initial?: string[]; min?: string }) {
+  const [custom, setCustom] = useState(initial !== undefined);
+  const [dates, setDates] = useState(initial?.length ? initial : [""]);
+  return (
+    <fieldset className="revision-date-fields">
+      <legend>Revision dates</legend>
+      <label className="label">
+        Schedule
+        <select name="revisionPlan" aria-label="Schedule" className="input" value={custom ? "custom" : "default"} onChange={(event) => setCustom(event.target.value === "custom")}>
+          <option value="default">Default · {defaultRevisionOffsets.join(", ")} days after learning</option>
+          <option value="custom">Choose dates manually</option>
+        </select>
+      </label>
+      {custom && (
+        <>
+          {dates.map((date, index) => (
+            <div className="revision-date-field" key={index}>
+              <label className="label">
+                Revision date {index + 1}
+                <input className="input" type="date" name="dueDates" min={min} required value={date}
+                  onChange={(event) => setDates((values) => values.map((value, i) => i === index ? event.target.value : value))} />
+              </label>
+              {dates.length > 1 && <button type="button" className="btn secondary small" aria-label={`Remove revision date ${index + 1}`}
+                onClick={() => setDates((values) => values.filter((_, i) => i !== index))}>Remove</button>}
+            </div>
+          ))}
+          <button type="button" className="btn secondary small" disabled={dates.length >= 20} onClick={() => setDates((values) => [...values, ""])}>Add date</button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function RecordForm({
   module,
   fields,
@@ -1327,6 +1509,7 @@ function RecordForm({
   onCancel: () => void;
 }) {
   const [imageId, setImageId] = useState("");
+  const [classAmount, setClassAmount] = useState(value?.amountTaka ?? "");
   const [imageBusy, setImageBusy] = useState(false);
   const [audioId, setAudioId] = useState(""),
     [busy, setBusy] = useState(false),
@@ -1371,7 +1554,17 @@ function RecordForm({
           if (f.type === "datetime-local") v = new Date(v).toISOString();
           body[f.key] = v;
         }
+        if (module === "enrollments" || module === "assignments") {
+          body.subjectIds = fd.getAll("subjectIds").map(String);
+          if (!body.subjectIds.length) { setError("Choose at least one subject."); setBusy(false); return; }
+        }
+        if (module === "assignments") {
+          body.batchIds = fd.getAll("batchIds").map(String);
+          if (!body.batchIds.length) { setError("Choose at least one batch."); setBusy(false); return; }
+        }
         if (value) body.id = value.id;
+        if (module === "revision" && fd.get("revisionPlan") === "custom")
+          body.dueDates = fd.getAll("dueDates").map(String);
         if (audioId) body.audioId = audioId;
         if (imageId) body.imageId = imageId;
         try {
@@ -1392,6 +1585,8 @@ function RecordForm({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
+      {["enrollments", "assignments"].includes(module) && <fieldset className="mb-4"><legend>{module === "assignments" ? "Subjects for this teacher" : "Subjects for this student"}</legend><p className="muted">{module === "assignments" ? "Choose one or more subjects for this teacher." : "Choose the subjects the student studies in this batch."}</p><div className="flex flex-wrap gap-3">{(catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} defaultChecked={value && module === "enrollments" ? (!value.restrictSubjects || value.subjectIds?.includes(subject.id)) : false} /> {subject.name}</label>)}</div></fieldset>}
+      {module === "assignments" && <fieldset className="mb-4"><legend>Batches for this teacher</legend><p className="muted">The selected subjects will be assigned in each selected batch.</p><div className="flex flex-wrap gap-3">{(catalog.batches || []).map((batch: Row) => <label key={batch.id}><input type="checkbox" name="batchIds" value={batch.id} /> {batch.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (
           <label className="label" key={f.key}>
@@ -1403,6 +1598,7 @@ function RecordForm({
                 name={f.key}
                 required
                 defaultValue={value?.[f.key] || (f.key === "payment" ? "Unpaid" : "")}
+                onChange={module === "class-records" && f.key === "teacherId" ? (event) => { const teacher = (catalog.teachers || []).find((item: Row) => item.id === event.target.value); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } : undefined}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
@@ -1431,8 +1627,9 @@ function RecordForm({
                 className="input"
                 type={f.type === "money" ? "number" : f.type || "text"}
                 name={f.key}
+                {...(module === "class-records" && f.key === "amountTaka" ? { value: classAmount, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setClassAmount(event.target.value) } : {})}
                 defaultValue={
-                  value?.[f.key]
+                  module === "class-records" && f.key === "amountTaka" ? undefined : f.key === "classRateTaka" && value?.classRateMinor != null ? (value.classRateMinor / 100).toFixed(2) : value?.[f.key]
                     ? f.type === "datetime-local"
                       ? new Date(
                           new Date(value[f.key]).getTime() -
@@ -1457,6 +1654,7 @@ function RecordForm({
           </label>
         ))}
       </div>
+      {module === "revision" && <RevisionDatesFields />}
       {module === "questions" && (
         <>
           <VoiceRecorder onUploaded={setAudioId} />
@@ -1692,12 +1890,67 @@ function Profile({
 }
 
 function AttendanceForm({
+  role,
   catalog,
   save,
 }: {
+  role: "TEACHER" | "ADMIN";
   catalog: Row;
   save: (body: Row) => Promise<boolean>;
 }) {
+  if (role === "TEACHER") return <RoutineAttendanceForm catalog={catalog} save={save} />;
+  return <LegacyAttendanceForm catalog={catalog} save={save} />;
+}
+
+function RoutineAttendanceForm({ catalog, save }: { catalog: Row; save: (body: Row) => Promise<boolean> }) {
+  const [date, setDate] = useState(() => dhakaDate());
+  const [routineId, setRoutineId] = useState("");
+  const [routines, setRoutines] = useState<Row[]>([]);
+  const [students, setStudents] = useState<Row[]>([]);
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const routine = routines.find((item) => item.id === routineId);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    setDate(query.get("date") || dhakaDate());
+    setRoutineId(query.get("routineId") || "");
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(""); setRoutines([]); setStudents([]);
+    api(`routines?date=${encodeURIComponent(date)}&page=1`).then((rows) => { if (active) setRoutines(rows); })
+      .catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [date]);
+  useEffect(() => {
+    let active = true;
+    if (!routine) { setStudents([]); return; }
+    setLoading(true); setError(""); setStudents([]);
+    Promise.all([api(`students?batchId=${encodeURIComponent(routine.batchId)}`), api(`attendance?batchId=${encodeURIComponent(routine.batchId)}&routineId=${encodeURIComponent(routine.id)}`)])
+      .then(([people, sessions]) => { if (!active) return; const existing = new Map((sessions[0]?.records || []).map((item: Row) => [item.userId, item.present])); setStudents(people); setMarks(Object.fromEntries(people.map((person: Row) => [person.id, existing.has(person.id) ? existing.get(person.id) : true]))); })
+      .catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [routineId, routines]);
+  return <details className="card mb-5" open>
+    <summary>Record class attendance</summary>
+    <form className="form mt-5" onSubmit={async (event) => { event.preventDefault(); if (!routine || saving || loading) return; setSaving(true); try { await save({ routineId: routine.id, batchId: routine.batchId, date, records: students.map((student) => ({ userId: student.id, present: !!marks[student.id] })) }); } finally { setSaving(false); } }}>
+      <div className="grid two">
+        <label className="label">Class date<input className="input" type="date" required value={date} onChange={(event) => { setDate(event.target.value); setRoutineId(""); }} /></label>
+        <label className="label">Scheduled class<select className="input" required value={routineId} onChange={(event) => setRoutineId(event.target.value)}><option value="">Choose a class</option>{routines.map((item) => <option key={item.id} value={item.id}>{item.subject} · {catalog.batches?.find((batch: Row) => batch.id === item.batchId)?.name || "Batch"} · {new Date(item.startsAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" })}</option>)}</select></label>
+      </div>
+      {loading && <p role="status">Loading class attendance…</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {!loading && !routines.length && <p className="footnote">No assigned classes on this date.</p>}
+      {routine && !loading && !students.length && <p className="footnote">No students are enrolled in this batch.</p>}
+      {routine && students.length > 0 && <><p className="footnote">Checked = present. Unchecked = absent. Saved attendance can be updated.</p><div className="grid two">{students.map((student) => <label className="flex" key={student.id}><input type="checkbox" checked={!!marks[student.id]} onChange={(event) => setMarks((old) => ({ ...old, [student.id]: event.target.checked }))} /> {student.name}</label>)}</div></>}
+      <button className="btn justify-self-start" disabled={!routine || !students.length || loading || saving}>{saving ? "Saving…" : "Save attendance"}</button>
+    </form>
+  </details>;
+}
+
+function LegacyAttendanceForm({ catalog, save }: { catalog: Row; save: (body: Row) => Promise<boolean> }) {
   const [batch, setBatch] = useState(""),
     [students, setStudents] = useState<Row[]>([]),
     [error, setError] = useState("");
@@ -1795,6 +2048,7 @@ function ExamEditor({
         marks: number;
         options: string[];
         correctOption: number;
+        imageId?: string | null;
       }[]
     >(
       value?.questions || [
@@ -1802,11 +2056,13 @@ function ExamEditor({
       ],
     ),
     [busy, setBusy] = useState(false);
+  const [imageUploads, setImageUploads] = useState(0);
   return (
     <form
       className="card form mb-6"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (imageUploads) return;
         const f = new FormData(e.currentTarget);
         setBusy(true);
         try {
@@ -1814,7 +2070,8 @@ function ExamEditor({
             ...(value ? { id: value.id } : {}),
             title: f.get("title"),
             batchId: f.get("batchId"),
-            chapterId: f.get("chapterId"),
+            subjectId: f.get("subjectId"),
+            chapterName: f.get("chapterName"),
             durationMinutes: Number(f.get("durationMinutes")),
             attemptLimit: Number(f.get("attemptLimit")),
             startsAt: new Date(String(f.get("startsAt"))).toISOString(),
@@ -1855,21 +2112,15 @@ function ExamEditor({
           </select>
         </label>
         <label className="label">
-          Chapter
-          <select
-            name="chapterId"
-            className="input"
-            defaultValue={value?.chapterId}
-            required
-          >
-            {catalog.subjects?.flatMap((s: Row) =>
-              s.chapters.map((c: Row) => (
-                <option key={c.id} value={c.id}>
-                  {s.name} / {c.name}
-                </option>
-              )),
-            )}
+          Subject
+          <select name="subjectId" className="input" required defaultValue={catalog.subjects?.find((subject: Row) => subject.chapters.some((chapter: Row) => chapter.id === value?.chapterId))?.id || ""}>
+            <option value="" disabled>Choose subject</option>
+            {catalog.subjects?.map((subject: Row) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
           </select>
+        </label>
+        <label className="label">
+          Chapter
+          <input name="chapterName" className="input" required maxLength={500} placeholder="Write the chapter name" defaultValue={catalog.subjects?.flatMap((subject: Row) => subject.chapters).find((chapter: Row) => chapter.id === value?.chapterId)?.name || ""} />
         </label>
         <label className="label">
           Duration (minutes)
@@ -1930,6 +2181,7 @@ function ExamEditor({
               <button
                 type="button"
                 className="btn danger small"
+                disabled={imageUploads > 0}
                 onClick={() =>
                   setQuestions((list) => list.filter((_, n) => n !== i))
                 }
@@ -1951,6 +2203,7 @@ function ExamEditor({
               )
             }
           />
+          <ImageAttachment key={q.imageId || `empty-${i}`} exam initialId={q.imageId || ""} onBusyChange={(uploading) => setImageUploads((count) => count + (uploading ? 1 : -1))} onUploaded={(imageId) => setQuestions((list) => list.map((item, index) => index === i ? { ...item, imageId: imageId || null } : item))} />
           <div className="grid two">
             {q.options.map((opt, j) => (
               <label className="label" key={j}>

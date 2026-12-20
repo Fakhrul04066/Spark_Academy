@@ -4,6 +4,7 @@ import Link from "next/link";
 type Question = {
   id: string;
   text: string;
+  imageId: string | null;
   marks: number;
   correctOption?: number;
   options: { text: string; order: number }[];
@@ -12,6 +13,7 @@ type Attempt = {
   id: string;
   title: string;
   deadline: string;
+  serverTime: string;
   submittedAt: string | null;
   releaseAt: string;
   answers: { questionId: string; option: number }[];
@@ -23,6 +25,8 @@ type Attempt = {
   attempted?: number;
   totalQuestions?: number;
   durationSeconds?: number;
+  attemptNumber?: number;
+  student?: { name: string; studentCode: string | null };
 };
 async function request(path: string, body?: unknown) {
   const r = await fetch("/api/exam-attempts/" + path, {
@@ -34,7 +38,11 @@ async function request(path: string, body?: unknown) {
   if (!r.ok) throw new Error(d.error);
   return d.data;
 }
-export function ExamRunner({ id }: { id: string }) {
+export function ExamRunner({ id, role, reviewOnly }: {
+  id: string;
+  role: "STUDENT" | "TEACHER" | "ADMIN";
+  reviewOnly: boolean;
+}) {
   const [attempt, setAttempt] = useState<Attempt | null>(null),
     [answers, setAnswers] = useState<Record<string, number>>({}),
     [index, setIndex] = useState(0),
@@ -43,10 +51,15 @@ export function ExamRunner({ id }: { id: string }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const answerRef = useRef(answers),
+    deadlineAt = useRef(0),
     submitting = useRef(false),
     saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  const resultsPath = `/${role.toLowerCase()}/results`;
+  const remainingSeconds = () => Math.max(0, Math.ceil((deadlineAt.current - performance.now()) / 1000));
   const load = async () => {
-    const a = await request(id);
+    const a: Attempt = await request(id + (reviewOnly ? "?review=1" : ""));
+    deadlineAt.current = performance.now() + Date.parse(a.deadline) - Date.parse(a.serverTime);
+    setSeconds(remainingSeconds());
     setAttempt(a);
     const values = Object.fromEntries(
       a.answers.map((v: { questionId: string; option: number }) => [
@@ -59,7 +72,7 @@ export function ExamRunner({ id }: { id: string }) {
   };
   useEffect(() => {
     load().catch((e) => setError(e.message));
-  }, [id]);
+  }, [id, reviewOnly]);
   function payload() {
     return {
       id,
@@ -85,19 +98,16 @@ export function ExamRunner({ id }: { id: string }) {
     }
   }
   useEffect(() => {
-    if (!attempt || attempt.submittedAt) return;
+    if (!attempt || attempt.submittedAt || reviewOnly || role !== "STUDENT") return;
     const tick = () => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((+new Date(attempt.deadline) - Date.now()) / 1000),
-      );
+      const remaining = remainingSeconds();
       setSeconds(remaining);
       if (!remaining) submit();
     };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [attempt?.deadline, attempt?.submittedAt]);
+  }, [id, attempt?.deadline, attempt?.submittedAt, reviewOnly, role]);
   function select(questionId: string, option: number) {
     const next = { ...answerRef.current, [questionId]: option };
     answerRef.current = next;
@@ -127,7 +137,10 @@ export function ExamRunner({ id }: { id: string }) {
     return (
       <div className="card">
         {error ? (
-          <div className="error">{error}</div>
+          <div className="stack">
+            <div className="error" role="alert">{error}</div>
+            <Link className="btn secondary justify-self-start" href={resultsPath}>Back to results</Link>
+          </div>
         ) : (
           <div className="skeleton" />
         )}
@@ -136,10 +149,14 @@ export function ExamRunner({ id }: { id: string }) {
   if (attempt.submittedAt)
     return (
       <div className="card stack max-w-3xl mx-auto">
-        <span className="eyebrow">EXAMINATION COMPLETE</span>
+        <span className="eyebrow">{attempt.score !== undefined ? "ANSWER SCRIPT" : "EXAMINATION COMPLETE"}</span>
         <h1>{attempt.title}</h1>
         {attempt.score !== undefined ? (
           <>
+            <p className="muted">
+              {attempt.student ? `${attempt.student.name}${attempt.student.studentCode ? ` (${attempt.student.studentCode})` : ""} · ` : ""}
+              Attempt {attempt.attemptNumber}
+            </p>
             <div className="grid three">
               <div className="stat">
                 <strong>
@@ -160,15 +177,35 @@ export function ExamRunner({ id }: { id: string }) {
               {attempt.attempted} attempted / {attempt.totalQuestions} questions
               · {attempt.durationSeconds} seconds
             </p>
-            {attempt.questions.map((q) => (
-              <div className="card" key={q.id}>
-                <strong>{q.text}</strong>
-                <p className="mt-2">
-                  Correct answer:{" "}
-                  {q.options.find((o) => o.order === q.correctOption)?.text}
-                </p>
-              </div>
-            ))}
+            {attempt.questions.map((q, questionIndex) => {
+              const selected = answers[q.id];
+              const earned = selected === q.correctOption ? q.marks : 0;
+              return (
+                <section className="card stack" key={q.id}>
+                  <div className="row">
+                    <h2 className="text-lg">{questionIndex + 1}. {q.text}</h2>
+                    <span className="pill">{earned} / {q.marks} marks</span>
+                  </div>
+                  {q.imageId && <img className="doubt-image" src={`/api/exam-question-images/${q.imageId}`} alt={`Question ${questionIndex + 1} illustration`} />}
+                  {selected === undefined && <p className="muted">Unanswered</p>}
+                  <ul className="answer-script-options">
+                    {q.options.map((option, optionIndex) => (
+                      <li className="answer-script-option" key={option.order}>
+                        <span>{String.fromCharCode(65 + optionIndex)}. {option.text}</span>
+                        <span className="flex">
+                          {selected === option.order && (
+                            <span className={selected === q.correctOption ? "status" : "pill"}>
+                              {role === "STUDENT" ? "Your answer" : "Student’s answer"}
+                            </span>
+                          )}
+                          {q.correctOption === option.order && <span className="status">Correct answer</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
           </>
         ) : (
           <div className="notice">
@@ -179,8 +216,8 @@ export function ExamRunner({ id }: { id: string }) {
             Asia/Dhaka.
           </div>
         )}
-        <Link className="btn justify-self-start" href="/student/results">
-          View results & ranking
+        <Link className="btn justify-self-start" href={resultsPath}>
+          {reviewOnly ? "Back to results" : "View results & ranking"}
         </Link>
       </div>
     );
@@ -196,12 +233,12 @@ export function ExamRunner({ id }: { id: string }) {
             saved answers count.
           </p>
         </div>
-        <div>
-          <div className="exam-timer" aria-label="Time remaining">
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-          </div>
-          <p className="footnote">Remaining</p>
-        </div>
+      </div>
+      <div className="exam-countdown" data-urgent={seconds <= 60}>
+        <span>Time remaining</span>
+        <span className="exam-timer" role="timer" aria-label="Time remaining">
+          {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+        </span>
       </div>
       {error && (
         <div role="alert" className="error">
@@ -216,6 +253,7 @@ export function ExamRunner({ id }: { id: string }) {
           <span className="footnote">{q.marks} marks</span>
         </div>
         <h3>{q.text}</h3>
+        {q.imageId && <img className="doubt-image" src={`/api/exam-question-images/${q.imageId}`} alt={`Question ${index + 1} illustration`} />}
         {q.options.map((o) => (
           <label className="check-option" key={o.order}>
             <input

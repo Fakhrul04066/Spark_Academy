@@ -8,13 +8,30 @@ import { check } from "@/lib/security";
 const answerRate = 300;
 const firstAnswerOrder = [{ createdAt: "asc" }, { id: "asc" }] as const;
 
+export async function readPaymentSummary(actor: Actor) {
+  check(actor.role === "ADMIN");
+  const [student, classes, questions] = await Promise.all([
+    db.feePayment.aggregate({ _sum: { amountMinor: true } }),
+    db.teacherClassRecord.groupBy({ by: ["paid"], _sum: { amountMinor: true } }),
+    db.anonymousQuestion.findMany({
+      where: { replies: { some: { user: { role: { in: ["TEACHER", "ADMIN"] } } } } },
+      select: { replies: { orderBy: [...firstAnswerOrder], take: 1, select: { teacherPaid: true, user: { select: { role: true } } } } },
+    }),
+  ]);
+  const studentPaidMinor = student._sum.amountMinor ?? 0;
+  const credited = questions.flatMap(({ replies: [reply] }) => reply && ["TEACHER", "ADMIN"].includes(reply.user.role) ? [reply] : []);
+  const teacherPaidMinor = (classes.find((row) => row.paid)?._sum.amountMinor ?? 0) + credited.filter((reply) => reply.teacherPaid).length * answerRate;
+  const teacherUnpaidMinor = (classes.find((row) => !row.paid)?._sum.amountMinor ?? 0) + credited.filter((reply) => !reply.teacherPaid).length * answerRate;
+  return { studentPaidMinor, teacherPaidMinor, teacherUnpaidMinor, netMinor: studentPaidMinor - teacherPaidMinor };
+}
+
 export async function readTeacherPayments(actor: Actor, selectedTeacher: string | null) {
   check(actor.role === "TEACHER" || actor.role === "ADMIN");
   const teacherId = actor.role === "TEACHER" ? actor.id : selectedTeacher;
   if (!teacherId) return null;
   if (actor.role === "ADMIN") {
     const teacher = await db.user.findUnique({ where: { id: teacherId }, select: { role: true } });
-    check(teacher?.role === "TEACHER", 404, "Teacher not found");
+    check(teacher && ["TEACHER", "ADMIN"].includes(teacher.role), 404, "Teacher not found");
   }
 
   const [classes, questions] = await Promise.all([
@@ -78,7 +95,7 @@ export async function updateTeacherPayment(actor: Actor, body: unknown) {
         orderBy: [...firstAnswerOrder],
         select: { id: true },
       });
-      check(reply.user.role === "TEACHER" && first?.id === id, 400, "Choose the credited teacher answer");
+      check(["TEACHER", "ADMIN"].includes(reply.user.role) && first?.id === id, 400, "Choose the credited teacher answer");
       await tx.questionReply.update({ where: { id }, data: { teacherPaid: paid } });
     }
     await tx.auditLog.create({

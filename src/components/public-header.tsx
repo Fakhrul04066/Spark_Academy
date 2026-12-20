@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LogIn, Menu, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { BrandWordmark } from "./brand";
 
 const links = [
   ["home", "Home"], ["courses", "Courses"], ["features", "Features"],
@@ -30,7 +31,7 @@ export function PublicHeader() {
   return <header className="site-header" ref={header} lang="en">
     <div className="site-container site-nav-row">
       <Link href="/" className="site-logo" aria-label="Spark Academy home">
-        <img src="/spark-reference-wordmark.svg" alt="Spark Academy" width="190" height="52" />
+        <BrandWordmark />
       </Link>
       <nav id="site-navigation" className={`site-links${open ? " is-open" : ""}`} aria-label="Main navigation">
         {links.map(([id, label]) => <Link key={id} href={`/#${id}`} onClick={() => setOpen(false)}>{label}</Link>)}

@@ -11,6 +11,7 @@ import {
 import { academicAccess, type Actor } from "../src/lib/auth";
 import { dhakaDate } from "../src/lib/domain";
 import { runJobs } from "../src/services/revision";
+import { sendReleasedExamResults } from "../src/services/exam-result-sms";
 const fixtures = {} as {
   admin: Actor;
   teacher: Actor;
@@ -67,6 +68,73 @@ beforeAll(async () => {
 });
 afterAll(async () => db.$disconnect());
 describe("Database-backed permissions and workflows", () => {
+  it("submits only the best released exam result and deduplicates concurrent SMS jobs", async () => {
+    const { student, otherStudent, chapter, batch } = fixtures;
+    const now = Date.now();
+    const exam = await db.exam.create({
+      data: {
+        chapterId: chapter, batchId: batch, title: "Physics weekly test",
+        durationMinutes: 10, attemptLimit: 2, published: true,
+        startsAt: new Date(now - 1_200_000), endsAt: new Date(now - 600_000),
+        releaseAt: new Date(now - 1_000),
+      },
+    });
+    await db.user.update({
+      where: { id: student.id }, data: { guardianContact: "+880 1712-345678" },
+    });
+    await db.examAttempt.createMany({
+      data: [
+        { userId: student.id, number: 1, score: 4 },
+        { userId: student.id, number: 2, score: 2 },
+        { userId: otherStudent.id, number: 1, score: 3 },
+      ].map((attempt) => ({
+        ...attempt, examId: exam.id, total: 5,
+        deadline: exam.endsAt, submittedAt: exam.endsAt,
+      })),
+    });
+    const examResults = await getData(fixtures.admin, "results", new URLSearchParams({ examId: exam.id })) as { examId: string; position: number }[];
+    expect(examResults).toHaveLength(3);
+    expect(examResults.every((result) => result.examId === exam.id)).toBe(true);
+    expect(examResults.map((result) => result.position).sort()).toEqual([1, 1, 2]);
+    expect(await getData(fixtures.admin, "results", new URLSearchParams({ examId: "" }))).toEqual([]);
+    expect(await getData(fixtures.admin, "results", new URLSearchParams({ examId: crypto.randomUUID() }))).toEqual([]);
+    const gateway = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ response_code: 1032 }))
+      .mockResolvedValueOnce(Response.json({ response_code: 202 }));
+    vi.stubGlobal("fetch", gateway);
+    vi.stubEnv("BULKSMSBD_API_KEY", "mock-key");
+    vi.stubEnv("BULKSMSBD_SENDER_ID", "mock-non-masking");
+    try {
+      vi.stubEnv("EXAM_RESULT_SMS_START_AT", new Date(now).toISOString());
+      await sendReleasedExamResults();
+      expect(gateway).not.toHaveBeenCalled();
+
+      vi.stubEnv("EXAM_RESULT_SMS_START_AT", new Date(now - 1_500).toISOString());
+      await Promise.all([sendReleasedExamResults(), sendReleasedExamResults()]);
+      await sendReleasedExamResults();
+      expect(gateway).toHaveBeenCalledTimes(1);
+      const body = gateway.mock.calls[0][1]?.body as FormData;
+      expect(body.get("number")).toBe("8801712345678");
+      expect(body.get("message")).toBe("Dear Guardian, student scored 4/5 in Physics weekly test. Position: 1. - Spark Academy");
+      expect(await db.examResultSms.findUnique({
+        where: { examId_userId: { examId: exam.id, userId: student.id } },
+      })).toMatchObject({ status: "REJECTED", gatewayCode: 1032 });
+      await Promise.all([sendReleasedExamResults(exam.id), sendReleasedExamResults(exam.id)]);
+      await sendReleasedExamResults(exam.id);
+      expect(gateway).toHaveBeenCalledTimes(2);
+      const logs = await db.examResultSms.findMany({ where: { examId: exam.id } });
+      expect(logs).toEqual(expect.arrayContaining([
+        expect.objectContaining({ userId: student.id, status: "SUBMITTED" }),
+        expect.objectContaining({ userId: otherStudent.id, status: "INVALID_CONTACT" }),
+      ]));
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await db.examAttempt.deleteMany({ where: { examId: exam.id } });
+      await db.exam.delete({ where: { id: exam.id } });
+      await db.user.update({ where: { id: student.id }, data: { guardianContact: null } });
+    }
+  });
   it("restricts account writes to administrators and prevents identity changes through profile payloads", async () => {
     const f = fixtures;
     await expect(
@@ -185,8 +253,8 @@ describe("Database-backed permissions and workflows", () => {
       date: dhakaDate(),
       records: [{ userId: f.student.id, present: true }],
     };
-    await mutate(f.teacher, "attendance", "POST", body);
-    await mutate(f.teacher, "attendance", "POST", {
+    await mutate(f.admin, "attendance", "POST", body);
+    await mutate(f.admin, "attendance", "POST", {
       ...body,
       records: [{ userId: f.student.id, present: false }],
     });
@@ -217,6 +285,13 @@ describe("Database-backed permissions and workflows", () => {
     let topic = await read();
     expect(topic.status).toBe("RED");
     expect(topic.schedules).toHaveLength(5);
+    expect(topic.schedules.map((schedule) => schedule.dueDate).sort()).toEqual(
+      [1, 3, 7, 21, 30].map((offset) => {
+        const date = new Date(dhakaDate() + "T00:00:00Z");
+        date.setUTCDate(date.getUTCDate() + offset);
+        return date.toISOString().slice(0, 10);
+      }),
+    );
     await expect(
       mutate(f.otherStudent, "revision-schedules", "PATCH", {
         id: topic.schedules[0].id,
@@ -247,6 +322,32 @@ describe("Database-backed permissions and workflows", () => {
     expect(topic.status).toBe("RED");
     expect(topic.schedules).toHaveLength(5);
   });
+  it("saves custom revision dates and preserves completed history when editing", async () => {
+    const f = fixtures;
+    const result = await mutate(f.student, "revision", "POST", {
+      chapterId: f.chapter, name: "Custom revision test", learningDate: "2025-01-01",
+      status: "RED", dueDates: ["2025-01-02", "2025-01-05"],
+    });
+    const first = await db.revisionSchedule.findFirstOrThrow({
+      where: { topicId: result.id, dueDate: "2025-01-02" },
+    });
+    await mutate(f.student, "revision-schedules", "PATCH", { id: first.id });
+    const edit = { id: result.id, dueDates: ["2025-01-10", "2025-01-15"] };
+    await expect(mutate(f.otherStudent, "revision", "PATCH", edit)).rejects.toThrow();
+    await expect(mutate(f.student, "revision", "PATCH", {
+      id: result.id, dueDates: ["2024-12-31"],
+    })).rejects.toThrow();
+    await mutate(f.student, "revision", "PATCH", edit);
+    await mutate(f.student, "revision", "PATCH", edit);
+    const topic = await db.revisionTopic.findUniqueOrThrow({
+      where: { id: result.id }, include: { schedules: { orderBy: { dueDate: "asc" } } },
+    });
+    expect(topic.status).toBe("YELLOW");
+    expect(topic.version).toBe(2);
+    expect(topic.schedules.filter((row) => !row.cancelled).map((row) => row.dueDate))
+      .toEqual(["2025-01-02", "2025-01-10", "2025-01-15"]);
+    expect(topic.schedules[0].completedAt).not.toBeNull();
+  });
   it("allows only owned unattached images and keeps student identity private", async () => {
     const f = fixtures;
     const image = await db.audioAttachment.create({
@@ -276,8 +377,17 @@ describe("Database-backed permissions and workflows", () => {
     await mutate(f.admin, "question-replies", "POST", { questionId: question.id, text: "Admin explanation." });
     const studentBoard = await readQa(f.student, new URLSearchParams());
     expect(studentBoard.items.find((item) => item.id === question.id)?.replies[0]?.author).toBe("Admin");
+    const studentQuestion = studentBoard.items.find((item) => item.id === question.id)!;
+    expect(studentQuestion).not.toHaveProperty("asker");
+    expect(studentQuestion.replies[0]).not.toHaveProperty("responderName");
+    const adminQuestion = (await readQa(f.admin, new URLSearchParams())).items.find((item) => item.id === question.id)!;
+    expect(adminQuestion.asker?.name).toBe(f.student.name);
+    expect(adminQuestion.replies[0].responderName).toBe(f.admin.name);
     expect((await readQa(f.teacher, new URLSearchParams())).items.some((item) => item.id === question.id)).toBe(false);
     await mutate(f.admin, "questions", "PATCH", { id: question.id, publishToTeachers: true });
+    const teacherQuestion = (await readQa(f.teacher, new URLSearchParams())).items.find((item) => item.id === question.id)!;
+    expect(teacherQuestion).not.toHaveProperty("asker");
+    expect(teacherQuestion.replies[0]).not.toHaveProperty("responderName");
     const rows = await getData(f.teacher, "questions", new URLSearchParams());
     const row = (rows as any[]).find((r) => r.id === question.id);
     expect(row.imageId).toBe(image.id);
@@ -389,8 +499,11 @@ describe("Database-backed permissions and workflows", () => {
     const resumed = await attemptAction(f.student, "start", { examId: f.exam });
     expect(resumed.id).toBe(attempt.id);
     const a = await readAttempt(f.student, attempt.id!);
+    expect(+a.deadline).toBeGreaterThan(+a.serverTime);
     expect(a.questions[0]).not.toHaveProperty("correctOption");
     await expect(readAttempt(f.otherStudent, attempt.id!)).rejects.toThrow();
+    await expect(readAttempt(f.student, attempt.id!, true)).rejects.toMatchObject({ status: 404 });
+    await expect(readAttempt(f.teacher, attempt.id!, true)).rejects.toMatchObject({ status: 404 });
     await attemptAction(f.student, "save", {
       id: attempt.id,
       answers: [{ questionId: a.questions[0].id, option: 0 }],
@@ -405,6 +518,28 @@ describe("Database-backed permissions and workflows", () => {
     const result = await readAttempt(f.student, attempt.id!);
     expect(result.score).toBe(2);
     expect(result.correct).toBe(1);
+    for (const reviewer of [f.student, f.teacher, f.admin]) {
+      const script = await readAttempt(reviewer, attempt.id!, true);
+      expect(script).toMatchObject({
+        score: 2,
+        total: 2,
+        answers: [{ questionId: a.questions[0].id, option: 0 }],
+        questions: [{ correctOption: 0 }],
+      });
+      if (reviewer.role !== "STUDENT")
+        expect(script).toHaveProperty("student.name", "student");
+    }
+    const otherSubject = await db.subject.create({ data: { name: `Other subject ${f.exam}` } });
+    const wrongAssignment = await db.teacherAssignment.create({
+      data: { userId: f.otherTeacher.id, batchId: f.batch, subjectId: otherSubject.id },
+    });
+    try {
+      await expect(readAttempt(f.otherTeacher, attempt.id!, true)).rejects.toMatchObject({ status: 403 });
+      await expect(readAttempt(f.otherStudent, attempt.id!, true)).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await db.teacherAssignment.delete({ where: { id: wrongAssignment.id } });
+      await db.subject.delete({ where: { id: otherSubject.id } });
+    }
     await expect(
       attemptAction(f.student, "start", { examId: f.exam }),
     ).rejects.toThrow("Attempt limit reached");

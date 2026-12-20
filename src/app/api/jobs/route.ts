@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runJobs } from "@/services/revision";
+export const maxDuration = 120;
+
 export async function GET(req: Request) {
   const provided = Buffer.from(req.headers.get("authorization") || "");
   const wanted = Buffer.from(`Bearer ${process.env.CRON_SECRET || ""}`);

@@ -10,4 +10,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Deployment preference
 
-The user wants completed website changes deployed to the existing Vercel production project after relevant checks pass, so their teammate can review them. This deployment is already authorized; do not ask for confirmation again for routine updates. Verify the deployed changes without a Vercel login at https://spark-academy-pied.vercel.app and share that public URL. If deployment fails, state that the live site has not been updated.
+The user wants completed website changes deployed to the existing Vercel production project after relevant checks pass, so their teammate can review them. This deployment is already authorized; do not ask for confirmation again for routine updates. Verify the deployed changes at https://sparkacademyedu.com and share that public URL. If deployment fails, state that the live site has not been updated.
+
+## Preserve existing functionality
+
+- Before implementing a request, inspect the current checkout, Git status, relevant code, and recent history. Start from the latest agreed branch or production baseline; do not assume the default branch contains the latest deployed features.
+- Limit changes to the requested behavior and its necessary dependencies. Preserve existing features, styling, data, and unrelated local changes unless the user explicitly requests otherwise.
+- Do not reset, overwrite, or discard existing work to make a new change. Investigate differences between branches before merging or deploying, and retain existing database migrations and backwards compatibility.
+- Run checks relevant to the requested change, including focused regression tests for existing behavior affected by shared code. Explain any known limitations or unverified behavior instead of claiming that regressions are impossible.
+- Production is currently served at https://sparkacademyedu.com. Check the active project and deployment before shipping; report the actual branch and deployment status.

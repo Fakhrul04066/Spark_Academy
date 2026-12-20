@@ -218,7 +218,6 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           : student
             ? <p lang="bn">তোমার প্রশ্ন করো, সমাধান খুঁজে নাও, আর সহপাঠীদের সঙ্গে শেখো।</p>
             : <p>Answer questions published by an admin.</p>}
-        {student && board?.active && <span className="sq-quota"><CircleCheck size={16} /> <span><strong>{board.used}/{board.limit} questions used this month</strong> · {board.remaining} left · resets {board.resetsOn}</span></span>}
       </div>
       {student && <button className="sq-primary" type="button" onClick={() => open("ask")} disabled={!board?.active || !board.remaining || !batches.size || busy}><Plus size={18} /> Add Question</button>}
     </header>
@@ -258,6 +257,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           </div>
         </div>
         <h2>{item.topic}</h2>
+        {admin && item.asker && <p className="sq-question-text">Asked by: {item.asker.name}{item.asker.studentCode ? ` (${item.asker.studentCode})` : ""}</p>}
         {item.text && <p className="sq-question-text">{item.text}</p>}
         {!!item.images.length && <div className="sq-card-images">
           {item.images.map((id, index) => <a key={id} href={"/api/question-images/" + id} target="_blank" rel="noreferrer">
@@ -278,6 +278,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         </ol>}
         {item.replies.map((reply) => <div className="sq-answer" key={reply.id}>
           <strong><CircleCheck size={17} /> {student ? "Answer" : reply.author === "Admin" ? "Admin’s answer" : "Teacher’s answer"}</strong>
+          {admin && reply.responderName && <p>Answered by: {reply.responderName}</p>}
           {!student && <small>{timeAgo(reply.createdAt)}</small>}
           {reply.text && <p>{reply.text}</p>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={"/api/audio/" + reply.audioId + "?stream=1"} />}
         </div>)}

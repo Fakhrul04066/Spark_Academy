@@ -45,6 +45,9 @@ model QaBookmark {
 }
 
 model User {
+  profilePhoto ProfilePhoto?
+  examQuestionImages ExamQuestionImage[]
+  giftSpin         GiftSpin?
   qaDiscussionComments QaDiscussionComment[]
   qaThreadFollowUps QaThreadFollowUp[]
   qaSignals QaQuestionSignal[]
@@ -63,6 +66,7 @@ model User {
   avatarKey        String?
   studentCode      String?             @unique
   teacherCode      String?             @unique
+  classRateMinor   Int?
   className        String?
   group            String?
   guardianName     String?
@@ -75,6 +79,7 @@ model User {
   assignments      TeacherAssignment[]
   classRecords     TeacherClassRecord[]
   attempts         ExamAttempt[]
+  resultSms        ExamResultSms[]
   attendance       AttendanceRecord[]
   progress         LearningProgress[]
   questions        AnonymousQuestion[]
@@ -88,6 +93,29 @@ model User {
   audio            AudioAttachment[]
   audit            AuditLog[]
   fees             StudentFee[]
+}
+
+model GiftSpin {
+  userId     String    @id
+  eligibleAt DateTime  @db.Timestamptz(3)
+  prize      String?
+  claimedAt  DateTime? @db.Timestamptz(3)
+  batchId    String?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GiftSpinBlock {
+  id             Int @id
+  discountSlot   Int
+  spins          Int @default(0)
+}
+
+model ProfilePhoto {
+  userId String @id
+  mime String
+  bytes Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model StudentFee {
@@ -140,6 +168,8 @@ model Enrollment {
   id      String @id @default(cuid())
   userId  String
   batchId String
+  subjectIds String[] @default([])
+  restrictSubjects Boolean @default(false)
   user    User   @relation(fields: [userId], references: [id], onDelete: Restrict)
   batch   Batch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
 
@@ -232,6 +262,7 @@ model Exam {
   batch           Batch          @relation(fields: [batchId], references: [id], onDelete: Restrict)
   questions       ExamQuestion[]
   attempts        ExamAttempt[]
+  resultSms       ExamResultSms[]
   createdAt       DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -239,6 +270,8 @@ model Exam {
 }
 
 model ExamQuestion {
+  imageId       String? @unique
+  image         ExamQuestionImage? @relation(fields: [imageId], references: [id], onDelete: SetNull)
   id            String           @id @default(cuid())
   examId        String
   text          String
@@ -248,6 +281,16 @@ model ExamQuestion {
   exam          Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
   options       QuestionOption[]
   answers       StudentAnswer[]
+
+}
+
+model ExamQuestionImage {
+  id String @id @default(cuid())
+  ownerId String
+  mime String
+  bytes Bytes
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  question ExamQuestion?
 }
 
 model QuestionOption {
@@ -279,6 +322,27 @@ model ExamAttempt {
   @@index([userId, submittedAt])
 }
 
+enum ExamResultSmsStatus {
+  PROCESSING
+  SUBMITTED
+  REJECTED
+  UNKNOWN
+  INVALID_CONTACT
+}
+
+model ExamResultSms {
+  examId      String
+  userId      String
+  status      ExamResultSmsStatus
+  checkedAt   DateTime            @db.Timestamptz(3)
+  gatewayCode Int?
+  exam        Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([examId, userId])
+  @@index([userId])
+}
+
 model StudentAnswer {
   id         String       @id @default(cuid())
   attemptId  String
@@ -291,13 +355,17 @@ model StudentAnswer {
 }
 
 model AttendanceSession {
+  sessionKey String @default("")
+  routineId String? @unique
+  routine ClassRoutine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
   id      String             @id @default(cuid())
   batchId String
   date    String
   batch   Batch              @relation(fields: [batchId], references: [id], onDelete: Restrict)
   records AttendanceRecord[]
 
-  @@unique([batchId, date])
+  @@index([batchId, date])
+  @@unique([batchId, date, sessionKey])
 }
 
 model AttendanceRecord {
@@ -312,6 +380,7 @@ model AttendanceRecord {
 }
 
 model ClassRoutine {
+  attendanceSession AttendanceSession?
   id        String   @id @default(cuid())
   batchId   String
   teacherId String
@@ -407,6 +476,7 @@ model QuestionReply {
 }
 
 model AudioAttachment {
+  data      QaAttachmentData?
   qaImage QaQuestionImage?
   id        String             @id @default(cuid())
   ownerId   String
@@ -418,6 +488,12 @@ model AudioAttachment {
   question  AnonymousQuestion? @relation("QuestionAudio")
   reply     QuestionReply?     @relation("ReplyAudio")
   imageQuestion AnonymousQuestion? @relation("QuestionImage")
+}
+
+model QaAttachmentData {
+  attachmentId String @id
+  content      Bytes
+  attachment   AudioAttachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
 }
 
 model RevisionTopic {

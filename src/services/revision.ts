@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { dhakaDate, revisionDates, scoreExam } from "@/lib/domain";
 import { sendEmail, syncSheet } from "@/lib/integrations";
+import { sendReleasedExamResults } from "@/services/exam-result-sms";
 export async function runJobs() {
   const today = dhakaDate();
   const stale = new Date(Date.now() - 15 * 60 * 1000);
@@ -206,6 +207,7 @@ export async function runJobs() {
       });
     }
   }
-  return { date: today, delivered, previews, synced, failed };
+  const resultSms = await sendReleasedExamResults();
+  return { date: today, delivered, previews, synced, failed, resultSms };
 }
 export { revisionDates };

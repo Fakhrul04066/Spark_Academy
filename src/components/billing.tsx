@@ -100,18 +100,42 @@ export function StudentBilling() {
   );
 }
 
-export function BillingAdmin({ students }: { students: { id: string; name: string; studentCode: string | null; email: string }[] }) {
+type BillingStudent = { id: string; name: string; studentCode: string | null; email: string };
+type BillingBatch = { id: string; name: string; enrollments: { user: BillingStudent }[] };
+
+export function BillingAdmin({ batches }: { batches: BillingBatch[] }) {
+  const [batch, setBatch] = useState("");
+  const [search, setSearch] = useState("");
   const [student, setStudent] = useState("");
+  const selectedBatch = batches.find((item) => item.id === batch);
+  const term = search.trim().toLocaleLowerCase();
+  const students = (selectedBatch?.enrollments || []).map(({ user }) => user)
+    .filter((user) => !term || [user.name, user.studentCode || ""].some((value) => value.toLocaleLowerCase().includes(term)))
+    .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="stack">
       <div className="page-head"><span className="eyebrow">SPARK ACADEMY / ADMIN</span><h1>Student payments</h1><p>Add fees and record payments received by the academy.</p></div>
-      <label className="label card">Student
-        <select className="input" aria-label="Student" value={student} onChange={(e) => setStudent(e.target.value)}>
-          <option value="">Select a student</option>
-          {students.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.studentCode || s.email}</option>)}
-        </select>
-      </label>
-      {student ? <StudentLedger key={student} studentId={student} /> : <p className="card">Select a student to view their fees and payment history.</p>}
+      <div className="card form">
+        <label className="label">Batch
+          <select className="input" aria-label="Batch" value={batch} onChange={(event) => { setBatch(event.target.value); setSearch(""); setStudent(""); }}>
+            <option value="">Select a batch</option>
+            {batches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        {selectedBatch && <>
+          <label className="label">Search student by name or ID
+            <input className="input" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setStudent(""); }} placeholder="Enter a student name or ID" />
+          </label>
+          <label className="label">Enrolled student
+            <select className="input" aria-label="Enrolled student" value={student} onChange={(event) => setStudent(event.target.value)}>
+              <option value="">Select a student</option>
+              {students.map((item) => <option key={item.id} value={item.id}>{item.name}{item.studentCode ? ` · ${item.studentCode}` : ` · ${item.email}`}</option>)}
+            </select>
+          </label>
+          {!students.length && <p className="footnote" role="status">{term ? "No enrolled students match your search." : "No students are enrolled in this batch."}</p>}
+        </>}
+      </div>
+      {student ? <StudentLedger key={student} studentId={student} /> : <p className="card">{batch ? "Select an enrolled student to view their fees and payment history." : "Select a batch to find an enrolled student."}</p>}
     </div>
   );
 }

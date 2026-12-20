@@ -151,12 +151,13 @@ export async function readQa(u: Actor, query: URLSearchParams) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         batch: { select: { className: true } },
+        ...(admin ? { user: { select: { name: true, studentCode: true } } } : {}),
         subject: { select: { name: true } },
         qaChapter: { select: { name: true } },
         qaImages: { orderBy: { position: "asc" }, select: { attachmentId: true } },
         qaSignals: { where: { userId: u.id }, select: { sameDoubt: true, understood: true } },
         _count: { select: { qaDiscussionComments: true, qaSignals: { where: { sameDoubt: true } } } },
-        replies: { orderBy: { createdAt: "asc" }, include: { user: { select: { role: true } } } },
+        replies: { orderBy: { createdAt: "asc" }, include: { user: { select: { role: true, ...(admin ? { name: true } : {}) } } } },
         bookmarks: { where: { userId: u.id }, select: { userId: true } },
       },
     }),
@@ -177,6 +178,8 @@ export async function readQa(u: Actor, query: URLSearchParams) {
     hasMore: rows.length > PAGE_SIZE,
     items: rows.slice(0, PAGE_SIZE).map((row) => ({
       ...anonymousQuestion(row), className: row.batch.className, subject: row.subject.name, mine: row.userId === u.id,
+      ...(admin ? { asker: row.user ? { name: row.user.name, studentCode: row.user.studentCode } : null } : {}),
+      replies: anonymousQuestion(row).replies.map((reply, index) => ({ ...reply, ...(admin ? { responderName: row.replies[index].user.name } : {}) })),
       publishedToTeachers: row.publishedToTeachersAt !== null,
       hidden: row.hidden,
       saved: row.bookmarks.length > 0,

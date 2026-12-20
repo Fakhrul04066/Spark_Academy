@@ -257,6 +257,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           </div>
         </div>
         <h2>{item.topic}</h2>
+        {admin && item.asker && <p className="sq-question-text">Asked by: {item.asker.name}{item.asker.studentCode ? ` (${item.asker.studentCode})` : ""}</p>}
         {item.text && <p className="sq-question-text">{item.text}</p>}
         {!!item.images.length && <div className="sq-card-images">
           {item.images.map((id, index) => <a key={id} href={"/api/question-images/" + id} target="_blank" rel="noreferrer">
@@ -277,6 +278,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         </ol>}
         {item.replies.map((reply) => <div className="sq-answer" key={reply.id}>
           <strong><CircleCheck size={17} /> {student ? "Answer" : reply.author === "Admin" ? "Admin’s answer" : "Teacher’s answer"}</strong>
+          {admin && reply.responderName && <p>Answered by: {reply.responderName}</p>}
           {!student && <small>{timeAgo(reply.createdAt)}</small>}
           {reply.text && <p>{reply.text}</p>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={"/api/audio/" + reply.audioId + "?stream=1"} />}
         </div>)}

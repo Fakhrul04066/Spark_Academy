@@ -80,6 +80,7 @@ const forms: Record<string, Field[]> = {
   teachers: [
     { key: "name", label: "Full name" },
     { key: "teacherCode", label: "Teacher ID", required: false },
+    { key: "classRateTaka", label: "Per-class payment (৳)", type: "money" },
     { key: "email", label: "Email address", type: "email" },
     {
       key: "password",
@@ -415,25 +416,6 @@ export function Workspace({
         </div>
       )}
 
-      {role === "ADMIN" && module === "teachers" && <form className="card form mb-6" onSubmit={async (event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        const email = String(form.get("email") || "");
-        const teacherCode = String(form.get("teacherCode") || "");
-        const target = event.currentTarget;
-        if (confirm(`Convert ${email} from a student account to a teacher account? The existing password and student records will be retained, but student workspace access will end.`)) {
-          if (await act("promote-teacher", "POST", { email, teacherCode })) target.reset();
-        }
-      }}>
-        <h3>Convert an existing student to a teacher</h3>
-        <p className="muted">Use their existing student email. Their current password stays the same.</p>
-        <div className="grid two">
-          <label className="label">Student email<input className="input" type="email" name="email" required /></label>
-          <label className="label">New teacher ID<input className="input" name="teacherCode" maxLength={100} required /></label>
-        </div>
-        <button className="btn secondary" type="submit">Convert to teacher</button>
-      </form>}
-
       {showForm &&
         (module === "exams" ? (
           <ExamEditor
@@ -474,6 +456,7 @@ export function Workspace({
                         ]
                       : [
                           { key: "teacherCode", label: "Teacher ID", required: false },
+                          { key: "classRateTaka", label: "Per-class payment (৳)", type: "money" },
                         ]),
                     { key: "phone", label: "Phone", required: false },
                     {
@@ -1220,6 +1203,8 @@ export function Workspace({
                                     .join(" · ")}
                                 </p>
                                 {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? (catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id)).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
+                                {module === "teachers" && <p className="mt-2">Per-class payment: {r.classRateMinor == null ? "Not set" : `৳${(r.classRateMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}`}</p>}
+                                {module === "teachers" && r.role === "ADMIN" && <p className="mt-2">Admin &amp; teacher</p>}
                                 {r.active !== undefined && (
                                   <span className="status mt-3">
                                     {r.active ? "Active" : "Inactive"}
@@ -1241,7 +1226,8 @@ export function Workspace({
                                   Edit details
                                 </button>
                               )}
-                            {role === "ADMIN" && ["students", "teachers"].includes(module) && (
+                            {role === "ADMIN" && module === "teachers" && r.role === "TEACHER" && r.active && <button className="btn secondary small mt-4" onClick={() => { if (confirm(`Give ${r.name} (${r.email}) full administrator access? They will retain their teacher workspace.`)) void act("grant-admin", "POST", { teacherId: r.id }); }}>Make admin</button>}
+                            {role === "ADMIN" && ["students", "teachers"].includes(module) && r.role !== "ADMIN" && (
                               <button className="btn danger small mt-4" onClick={() => {
                                 const teacher = module === "teachers";
                                 const message = teacher
@@ -1251,7 +1237,7 @@ export function Workspace({
                               }}>Delete account</button>
                             )}
                             {role === "ADMIN" &&
-                              ["students", "teachers"].includes(module) && (
+                              ["students", "teachers"].includes(module) && r.role !== "ADMIN" && (
                                 <button
                                   className="btn secondary small mt-4"
                                   onClick={() => {
@@ -1523,6 +1509,7 @@ function RecordForm({
   onCancel: () => void;
 }) {
   const [imageId, setImageId] = useState("");
+  const [classAmount, setClassAmount] = useState(value?.amountTaka ?? "");
   const [imageBusy, setImageBusy] = useState(false);
   const [audioId, setAudioId] = useState(""),
     [busy, setBusy] = useState(false),
@@ -1611,6 +1598,7 @@ function RecordForm({
                 name={f.key}
                 required
                 defaultValue={value?.[f.key] || (f.key === "payment" ? "Unpaid" : "")}
+                onChange={module === "class-records" && f.key === "teacherId" ? (event) => { const teacher = (catalog.teachers || []).find((item: Row) => item.id === event.target.value); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } : undefined}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
@@ -1639,8 +1627,9 @@ function RecordForm({
                 className="input"
                 type={f.type === "money" ? "number" : f.type || "text"}
                 name={f.key}
+                {...(module === "class-records" && f.key === "amountTaka" ? { value: classAmount, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setClassAmount(event.target.value) } : {})}
                 defaultValue={
-                  value?.[f.key]
+                  module === "class-records" && f.key === "amountTaka" ? undefined : f.key === "classRateTaka" && value?.classRateMinor != null ? (value.classRateMinor / 100).toFixed(2) : value?.[f.key]
                     ? f.type === "datetime-local"
                       ? new Date(
                           new Date(value[f.key]).getTime() -

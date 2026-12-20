@@ -7,7 +7,6 @@ import { Shell } from "@/components/shell";
 import { Workspace } from "@/components/workspace";
 import { BillingAdmin } from "@/components/billing";
 import { TeacherPayments } from "@/components/teacher-payments";
-import { GiftWinners } from "@/components/gift-spin";
 import { registerGiftEligibility } from "@/services/gift-spin";
 import { readPaymentSummary } from "@/services/teacher-payments";
 export const dynamic = "force-dynamic";
@@ -34,7 +33,6 @@ export default async function Page({
       {qa && key === "ADMIN" && <QaAccessForm batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true },
       })} />}
-      {key === "ADMIN" && module === "dashboard" && <GiftWinners />}
       {module === "payment-summary" && key === "ADMIN" ? <PaymentSummary summary={await readPaymentSummary(user)} /> : module === "payments" && key === "ADMIN" ? <BillingAdmin batches={await db.batch.findMany({
         orderBy: { name: "asc" }, select: { id: true, name: true, enrollments: { where: { user: { role: "STUDENT" } },
           select: { user: { select: { id: true, name: true, studentCode: true, email: true } } } } },

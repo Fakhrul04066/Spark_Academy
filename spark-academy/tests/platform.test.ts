@@ -377,8 +377,17 @@ describe("Database-backed permissions and workflows", () => {
     await mutate(f.admin, "question-replies", "POST", { questionId: question.id, text: "Admin explanation." });
     const studentBoard = await readQa(f.student, new URLSearchParams());
     expect(studentBoard.items.find((item) => item.id === question.id)?.replies[0]?.author).toBe("Admin");
+    const studentQuestion = studentBoard.items.find((item) => item.id === question.id)!;
+    expect(studentQuestion).not.toHaveProperty("asker");
+    expect(studentQuestion.replies[0]).not.toHaveProperty("responderName");
+    const adminQuestion = (await readQa(f.admin, new URLSearchParams())).items.find((item) => item.id === question.id)!;
+    expect(adminQuestion.asker?.name).toBe(f.student.name);
+    expect(adminQuestion.replies[0].responderName).toBe(f.admin.name);
     expect((await readQa(f.teacher, new URLSearchParams())).items.some((item) => item.id === question.id)).toBe(false);
     await mutate(f.admin, "questions", "PATCH", { id: question.id, publishToTeachers: true });
+    const teacherQuestion = (await readQa(f.teacher, new URLSearchParams())).items.find((item) => item.id === question.id)!;
+    expect(teacherQuestion).not.toHaveProperty("asker");
+    expect(teacherQuestion.replies[0]).not.toHaveProperty("responderName");
     const rows = await getData(f.teacher, "questions", new URLSearchParams());
     const row = (rows as any[]).find((r) => r.id === question.id);
     expect(row.imageId).toBe(image.id);

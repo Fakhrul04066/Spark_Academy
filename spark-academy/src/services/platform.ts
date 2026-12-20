@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { BLOOD_GROUPS } from "@/lib/profile";
 import { readBilling, recordFee, recordPayment } from "./billing";
-import { readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
+import { readPaymentSummary, readTeacherPayments, updateTeacherPayment } from "./teacher-payments";
 import { sendReleasedExamResults } from "./exam-result-sms";
 import { hash } from "bcryptjs";
 import { deletePrivateObject } from "@/lib/integrations";
@@ -211,7 +211,7 @@ export async function getData(
             ? {}
             : { assignments: { some: { batchId: { in: ids } } } }),
         },
-        select: { id: true, name: true },
+        select: { id: true, name: true, ...(u.role === "ADMIN" ? { classRateMinor: true } : {}) },
       });
       const students =
         u.role === "ADMIN"
@@ -280,7 +280,7 @@ export async function getData(
       if (batch) await academicAccess(u, batch);
       return db.user.findMany({
         where: {
-          role,
+          ...(resource === "teachers" && u.role === "ADMIN" ? { OR: [{ role: "TEACHER" as const }, { role: "ADMIN" as const, OR: [{ teacherCode: { not: null } }, { assignments: { some: {} } }, { classRecords: { some: {} } }] }] } : { role }),
           name: { contains: q, mode: "insensitive" },
           ...(batch
             ? { enrollments: { some: { batchId: batch } } }
@@ -298,6 +298,7 @@ export async function getData(
                 active: true,
                 studentCode: true,
                 teacherCode: true,
+                classRateMinor: true,
                 className: true,
                 group: true,
                 phone: true,
@@ -764,6 +765,8 @@ export async function getData(
         }),
       };
     case "dashboard": {
+      const adminPayments = u.role === "ADMIN" ? await readPaymentSummary(u) : null;
+      const teacherCount = u.role === "ADMIN" ? await db.user.count({ where: { OR: [{ role: "TEACHER" }, { role: "ADMIN", OR: [{ teacherCode: { not: null } }, { assignments: { some: {} } }, { classRecords: { some: {} } }] }] } }) : undefined;
       const attendance = await db.attendanceRecord.findMany({
         where:
           u.role === "STUDENT"
@@ -783,6 +786,7 @@ export async function getData(
         select: { score: true, total: true },
       });
       return {
+        ...(adminPayments ? { studentPaidMinor: adminPayments.studentPaidMinor, teacherUnpaidMinor: adminPayments.teacherUnpaidMinor, teacherCount } : {}),
         batches: ids.length,
         lessons: lessons.length,
         progress: percentage(
@@ -862,6 +866,7 @@ export async function mutate(
     "fee-payments": ["POST"],
     profile: ["PATCH"],
     "promote-teacher": ["POST"],
+    "grant-admin": ["POST"],
     students: ["POST", "PATCH", "DELETE"],
     teachers: ["POST", "PATCH", "DELETE"],
     progress: ["POST"],
@@ -911,14 +916,16 @@ export async function mutate(
           const [whole, fraction = ""] = value.split(".");
           return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
         })
-        .pipe(z.number().max(100000000, "Class payment cannot exceed ৳1,000,000")),
+        .pipe(z.number().max(100000000, "Class payment cannot exceed ৳1,000,000")).optional(),
       date: day.refine((value) => value <= dhakaDate(), "A completed class cannot have a future date"),
       adminComment: z.string().trim().max(2000),
       payment: z.enum(["Unpaid", "Paid"]),
     }).strict().parse(body);
-    const selectedTeacher = await db.user.findUnique({ where: { id: record.teacherId }, select: { role: true, active: true } });
+    const selectedTeacher = await db.user.findUnique({ where: { id: record.teacherId }, select: { role: true, active: true, classRateMinor: true } });
     check(selectedTeacher?.active && ["TEACHER", "ADMIN"].includes(selectedTeacher.role), 400, "Choose an active teacher");
-    const data = { ...record, amountMinor: amountTaka, paid: payment === "Paid" };
+    const amountMinor = amountTaka ?? selectedTeacher.classRateMinor;
+    check(amountMinor !== null, 400, "Set a per-class payment for this teacher or enter a class payment.");
+    const data = { ...record, amountMinor, paid: payment === "Paid" };
     const saved = await db.$transaction(async (tx) => {
       const row = method === "PATCH"
         ? await tx.teacherClassRecord.update({ where: { id: id.parse(recordId) }, data })
@@ -955,6 +962,16 @@ export async function mutate(
       const changed = await tx.user.updateMany({ where: { id: account.id, role: "STUDENT" }, data: { role: "TEACHER", teacherCode, active: true, sessionVersion: { increment: 1 } } });
       check(changed.count === 1, 409, "Account changed. Refresh and try again.");
       await tx.auditLog.create({ data: { actorId: u.id, action: "account.promote-teacher", resource: account.id } });
+      return { saved: true };
+    });
+  }
+  if (resource === "grant-admin") {
+    check(u.role === "ADMIN");
+    const { teacherId } = z.object({ teacherId: id }).strict().parse(body);
+    return db.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({ where: { id: teacherId, role: "TEACHER", active: true, teacherCode: { not: null } }, data: { role: "ADMIN", sessionVersion: { increment: 1 } } });
+      check(changed.count === 1, 400, "Choose an active teacher with a teacher ID.");
+      await tx.auditLog.create({ data: { actorId: u.id, action: "account.grant_admin", resource: teacherId } });
       return { saved: true };
     });
   }
@@ -1000,6 +1017,9 @@ export async function mutate(
       resource === "teachers"
         ? z.string().trim().max(100).transform((value) => value || null).optional()
         : z.never().optional();
+    const classRateTaka = resource === "teachers"
+      ? z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter a valid per-class payment.").transform((value) => { const [whole, fraction = ""] = value.split("."); return Number(whole) * 100 + Number(fraction.padEnd(2, "0")); }).pipe(z.number().max(100000000)).optional()
+      : z.never().optional();
     if (method === "PATCH") {
       const data = z
         .object({
@@ -1014,16 +1034,19 @@ export async function mutate(
           guardianName: z.string().max(200).optional(),
           guardianContact: z.string().max(100).optional(),
           teacherCode,
+          classRateTaka,
         })
         .strict()
         .parse(body);
-      const { id: uid, ...rest } = data;
+      const { id: uid, classRateTaka: rate, ...rest } = data;
       const user = await db.user.findUniqueOrThrow({ where: { id: uid } });
-      check(user.role === (resource === "students" ? "STUDENT" : "TEACHER"));
+      check(resource === "students" ? user.role === "STUDENT" : ["TEACHER", "ADMIN"].includes(user.role));
+      if (user.role === "ADMIN") check(data.active === undefined, 403, "Admin accounts cannot be activated or deactivated here.");
       await db.user.update({
         where: { id: uid },
         data: {
           ...rest,
+          ...(rate !== undefined ? { classRateMinor: rate } : {}),
           ...(data.active === false
             ? { sessionVersion: { increment: 1 } }
             : {}),
@@ -1045,13 +1068,15 @@ export async function mutate(
         className: str.optional(),
         studentCode: str.optional(),
         teacherCode,
+        classRateTaka,
       })
       .strict()
       .parse(body);
-    const { password, ...rest } = data;
+    const { password, classRateTaka: rate, ...rest } = data;
     const created = await db.user.create({
       data: {
         ...rest,
+        ...(rate !== undefined ? { classRateMinor: rate } : {}),
         email: rest.email.toLowerCase(),
         role: resource === "students" ? "STUDENT" : "TEACHER",
         passwordHash: await hash(password, 12),

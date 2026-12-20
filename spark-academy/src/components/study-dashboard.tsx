@@ -18,6 +18,7 @@ type Row = Record<string, any>;
 type Role = "STUDENT" | "TEACHER" | "ADMIN";
 const number = (value: number) =>
   new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
+const money = (minor: number) => `৳${new Intl.NumberFormat("en-BD", { maximumFractionDigits: 2 }).format(minor / 100)}`;
 const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", {
     ...options,
@@ -92,7 +93,12 @@ export function StudyDashboard({
     (exam: Row) => exam.published && +new Date(exam.endsAt) >= Date.now(),
   );
   const summary = data.attendanceSummary || { total: 0, present: 0, absent: 0 };
-  const metrics = [
+  const metrics = role === "ADMIN" ? [
+    { label: "Students", value: number(data.students || 0), note: "Student accounts", href: `${base}/students` },
+    { label: "Teachers", value: number(data.teacherCount || 0), note: "Teacher accounts", href: `${base}/teachers` },
+    { label: "Student payments", value: money(data.studentPaidMinor || 0), note: "Total received", href: `${base}/payment-summary` },
+    { label: "Teacher payment due", value: money(data.teacherUnpaidMinor || 0), note: "Total unpaid", href: `${base}/payment-summary` },
+  ] : [
     {
       label: student ? "Lessons completed" : "Students",
       value: student
@@ -103,7 +109,7 @@ export function StudyDashboard({
         : "In your academic workspace",
       href: student
         ? "#learning-progress"
-        : `${base}/${role === "ADMIN" ? "students" : "batches"}`,
+        : `${base}/batches`,
     },
     {
       label: "Attendance",

@@ -66,6 +66,7 @@ model User {
   avatarKey        String?
   studentCode      String?             @unique
   teacherCode      String?             @unique
+  classRateMinor   Int?
   className        String?
   group            String?
   guardianName     String?

@@ -82,6 +82,12 @@ describe("Profiles and payment records", () => {
       expect(summary.teacherPaidMinor - before.teacherPaidMinor).toBe(10300);
       expect(summary.teacherUnpaidMinor - before.teacherUnpaidMinor).toBe(29950);
       expect(await getData(teacher, "teacher-payments", new URLSearchParams({ teacherId: admin.id }))).toMatchObject(expected);
+      await mutate(admin, "teachers", "PATCH", { id: teacher.id, classRateTaka: "125.50" });
+      const { amountTaka: _unused, ...automaticClass } = classInfo;
+      const automatic = await mutate(admin, "class-records", "POST", { ...automaticClass, classNumber: 12 });
+      expect(await db.teacherClassRecord.findUniqueOrThrow({ where: { id: automatic.id } })).toMatchObject({ amountMinor: 12550 });
+      await mutate(admin, "teachers", "PATCH", { id: teacher.id, classRateTaka: "150" });
+      expect(await db.teacherClassRecord.findUniqueOrThrow({ where: { id: automatic.id } })).toMatchObject({ amountMinor: 12550 });
     } finally {
       await db.questionReply.deleteMany({ where: { question: { subjectId } } });
       await db.anonymousQuestion.deleteMany({ where: { subjectId } });

@@ -41,3 +41,21 @@ it("lets an admin be assigned, earn class payments and view their own teacher re
   expect(workspaceActor({ id: "teacher", role: "TEACHER" } as Actor, "https://example.test/api/a", "https://example.test/admin").role).toBe("TEACHER");
   expect(workspaceActor(admin(), "https://example.test/api/a", "https://other.test/teacher").role).toBe("ADMIN");
 });
+
+it("only lets an admin grant an active teacher admin access without losing teaching records", async () => {
+  const teacher = await db.user.create({ data: { name: "Teacher promotion", email: `${crypto.randomUUID()}@example.test`, role: "TEACHER", teacherCode: crypto.randomUUID(), passwordHash: "test" } });
+  try {
+    await db.teacherAssignment.create({ data: { userId: teacher.id, batchId, subjectId } });
+    await expect(mutate(teacher, "grant-admin", "POST", { teacherId: teacher.id })).rejects.toThrow();
+    await mutate(admin(), "grant-admin", "POST", { teacherId: teacher.id });
+    expect(await db.user.findUniqueOrThrow({ where: { id: teacher.id } })).toMatchObject({ role: "ADMIN", sessionVersion: 1 });
+    expect(await db.teacherAssignment.count({ where: { userId: teacher.id } })).toBe(1);
+    const teachers = await getData(admin(), "teachers", new URLSearchParams({ q: "Teacher promotion" })) as { id: string }[];
+    expect(teachers.some((item) => item.id === teacher.id)).toBe(true);
+    expect(workspaceActor({ ...teacher, role: "ADMIN" }, "https://example.test/api/catalog", "https://example.test/teacher").role).toBe("TEACHER");
+  } finally {
+    await db.teacherAssignment.deleteMany({ where: { userId: teacher.id } });
+    await db.auditLog.deleteMany({ where: { resource: teacher.id } });
+    await db.user.delete({ where: { id: teacher.id } });
+  }
+});

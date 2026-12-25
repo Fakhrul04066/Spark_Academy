@@ -180,6 +180,8 @@ model Subject {
   classRecords TeacherClassRecord[]
   id          String              @id @default(cuid())
   name        String              @unique
+  curriculumLevel String?
+  curriculumOrder Int?
   chapters    Chapter[]
   assignments TeacherAssignment[]
   questions   AnonymousQuestion[]
@@ -189,6 +191,8 @@ model Chapter {
   qaQuestions AnonymousQuestion[]
   id        String             @id @default(cuid())
   name      String
+  curriculumOrder Int?
+  hiddenFromCatalog Boolean @default(false)
   subjectId String
   subject   Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   lessons   Lesson[]

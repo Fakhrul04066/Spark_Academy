@@ -12,6 +12,7 @@ import { academicAccess, batchIds, type Actor } from "@/lib/auth";
 import { check, audit, HttpError } from "@/lib/security";
 import { defaultRevisionDates, moveDay, weekDays } from "@/lib/dashboard";
 import { learningResourceTypes } from "@/lib/learning-resources";
+import { curriculumDisplaySubject, legacySourcesForSubject } from "@/lib/curriculum-data";
 import {
   anonymousQuestion,
   dhakaDate,
@@ -61,7 +62,7 @@ const fields = {
   batches: z.object({ name: str, className: str }).strict(),
   subjects: z.object({ name: str }).strict(),
   chapters: z.object({ name: str, subjectId: id }).strict(),
-  enrollments: z.object({ userId: id, batchId: id, subjectIds: z.array(id).min(1).max(200) }).strict(),
+  enrollments: z.object({ userId: id, batchId: id, subjectIds: z.array(id).min(1).max(200), restrictSubjects: z.boolean().optional() }).strict(),
   assignments: z.object({ userId: id, batchId: id.optional(), batchIds: z.array(id).min(1).max(100).optional(), subjectId: id.optional(), subjectIds: z.array(id).min(1).max(200).optional() }).strict().refine((value) => Boolean(value.subjectId) !== Boolean(value.subjectIds) && Boolean(value.batchId) !== Boolean(value.batchIds), "Choose one or more subjects and batches."),
   lessons: z
     .object({
@@ -163,6 +164,15 @@ export async function getData(
   const q = (params.get("q") || "").slice(0, 100);
   const academic = await academicWhere(u);
   switch (resource) {
+    case "class-record-next-number": {
+      check(u.role === "ADMIN");
+      const teacherId = id.parse(params.get("teacherId"));
+      const batchId = id.parse(params.get("batchId"));
+      const subjectId = id.parse(params.get("subjectId"));
+      const result = await db.teacherClassRecord.aggregate({ where: { teacherId, batchId, subjectId }, _max: { classNumber: true } });
+      check((result._max.classNumber ?? 0) < 999999, 400, "No more class numbers are available.");
+      return { classNumber: (result._max.classNumber ?? 0) + 1 };
+    }
     case "teacher-payments":
       return readTeacherPayments(u, params.get("teacherId"));
     case "class-records":
@@ -200,7 +210,8 @@ export async function getData(
                   ],
                 }
               : {},
-        include: { chapters: true },
+        include: { chapters: { orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }] } },
+        orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       });
       const batches = await db.batch.findMany({ where: { id: { in: ids } } });
       const teachers = await db.user.findMany({
@@ -319,11 +330,13 @@ export async function getData(
         skip,
         take,
       });
-    case "subjects":
+    case "subjects": {
+      const curriculumSubjects = u.role === "ADMIN" ? await db.subject.findMany({ where: { curriculumLevel: { not: null } }, select: { name: true } }) : [];
+      const legacyNames = [...new Set(curriculumSubjects.flatMap((subject) => [...legacySourcesForSubject(subject.name)]))];
       return db.subject.findMany({
         where:
           u.role === "ADMIN"
-            ? { name: { contains: q, mode: "insensitive" } }
+            ? { name: { contains: q, mode: "insensitive", notIn: legacyNames } }
             : {
                 assignments: {
                   some: {
@@ -332,14 +345,18 @@ export async function getData(
                   },
                 },
               },
+        orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }],
         skip,
         take,
       });
-    case "chapters":
+    }
+    case "chapters": {
+      const curriculumSubjects = u.role === "ADMIN" && !params.get("subjectId") ? await db.subject.findMany({ where: { curriculumLevel: { not: null } }, select: { name: true } }) : [];
+      const legacyNames = [...new Set(curriculumSubjects.flatMap((subject) => [...legacySourcesForSubject(subject.name)]))];
       return db.chapter.findMany({
-        where:
+        where: { hiddenFromCatalog: false, ...(
           u.role === "ADMIN"
-            ? {}
+            ? (params.get("subjectId") ? { subjectId: params.get("subjectId")! } : { subject: { name: { notIn: legacyNames } } })
             : {
                 subject: {
                   assignments: {
@@ -349,11 +366,13 @@ export async function getData(
                     },
                   },
                 },
-              },
+              }) },
         include: { subject: true },
+        orderBy: [{ subject: { curriculumOrder: { sort: "asc", nulls: "last" } } }, { curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }, { id: "asc" }],
         skip,
         take,
       });
+    }
     case "enrollments": {
       check(u.role === "ADMIN");
       const batchId = params.get("batchId");
@@ -516,6 +535,7 @@ export async function getData(
             select: {
               title: true,
               releaseAt: true,
+              batch: { select: { className: true } },
               chapter: { include: { subject: true } },
             },
           },
@@ -539,7 +559,7 @@ export async function getData(
           id: a.id,
           examId: a.examId,
           title: a.exam.title,
-          subject: a.exam.chapter.subject.name,
+          subject: curriculumDisplaySubject(a.exam.chapter.subject.name, a.exam.batch.className, a.exam.chapter.name),
           score: a.score,
           total: a.total,
           correct: a.correct,
@@ -597,6 +617,7 @@ export async function getData(
         where: academic,
         include: {
           chapter: { include: { subject: true } },
+          batch: { select: { className: true } },
           progress: { where: { userId: u.id } },
         },
       });
@@ -607,20 +628,20 @@ export async function getData(
           submittedAt: { not: null },
         },
         include: {
-          exam: { include: { chapter: { include: { subject: true } } } },
+          exam: { include: { chapter: { include: { subject: true } }, batch: { select: { className: true } } } },
         },
         orderBy: { submittedAt: "desc" },
       });
       const subjects = [
         ...new Set([
-          ...lessons.map((l) => l.chapter.subject.name),
-          ...released.map((a) => a.exam.chapter.subject.name),
+          ...lessons.map((l) => curriculumDisplaySubject(l.chapter.subject.name, l.batch.className, l.chapter.name)),
+          ...released.map((a) => curriculumDisplaySubject(a.exam.chapter.subject.name, a.exam.batch.className, a.exam.chapter.name)),
         ]),
       ];
       return subjects.map((subject) => {
-        const list = lessons.filter((l) => l.chapter.subject.name === subject),
+        const list = lessons.filter((l) => curriculumDisplaySubject(l.chapter.subject.name, l.batch.className, l.chapter.name) === subject),
           scores = released.filter(
-            (a) => a.exam.chapter.subject.name === subject,
+            (a) => curriculumDisplaySubject(a.exam.chapter.subject.name, a.exam.batch.className, a.exam.chapter.name) === subject,
           );
         const latest = new Map<string, number>();
         for (const a of scores)
@@ -1632,8 +1653,8 @@ export async function mutate(
     }
     case "enrollments":
       result = target
-        ? await db.enrollment.update({ where: { id: target }, data: { ...fields.enrollments.parse(data), restrictSubjects: true } })
-        : await db.enrollment.create({ data: { ...fields.enrollments.parse(data), restrictSubjects: true } });
+        ? await db.enrollment.update({ where: { id: target }, data: { ...fields.enrollments.parse(data), restrictSubjects: fields.enrollments.parse(data).restrictSubjects ?? true } })
+        : await db.enrollment.create({ data: { ...fields.enrollments.parse(data), restrictSubjects: fields.enrollments.parse(data).restrictSubjects ?? true } });
       break;
     case "assignments": {
       const d = fields.assignments.parse(data);

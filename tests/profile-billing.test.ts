@@ -33,6 +33,21 @@ describe("Profiles and payment records", () => {
     expect(await db.user.findUnique({ where: { id: student.id } })).toMatchObject({ className: "12", studentCode: null });
     expect(await db.user.findUnique({ where: { id: otherStudent.id } })).toMatchObject({ className: "12", studentCode: null });
   });
+  it("continues class numbers across existing subject aliases and HSC papers", async () => {
+    const subjects = await db.subject.findMany({ where: { name: { in: ["HSC · পদার্থবিজ্ঞান ১ম পত্র", "HSC · পদার্থবিজ্ঞান ২য় পত্র", "Physics"] } } });
+    const first = subjects.find((subject) => subject.name === "HSC · পদার্থবিজ্ঞান ১ম পত্র")!;
+    const second = subjects.find((subject) => subject.name === "HSC · পদার্থবিজ্ঞান ২য় পত্র")!;
+    const legacy = subjects.find((subject) => subject.name === "Physics")!;
+    expect(first && second && legacy).toBeTruthy();
+    const batch = await db.batch.create({ data: { name: `Class number ${crypto.randomUUID()}`, className: "12" } });
+    try {
+      await db.teacherClassRecord.createMany({ data: [legacy, second].map((subject, index) => ({ teacherId: teacher.id, batchId: batch.id, subjectId: subject.id, date: "2026-11-15", classNumber: index + 4, amountMinor: 100 })) });
+      expect(await getData(admin, "class-record-next-number", new URLSearchParams({ teacherId: teacher.id, batchId: batch.id, subjectId: first.id }))).toEqual({ classNumber: 6 });
+    } finally {
+      await db.teacherClassRecord.deleteMany({ where: { batchId: batch.id } });
+      await db.batch.delete({ where: { id: batch.id } });
+    }
+  });
   it("totals teacher earnings once per class and credited Q&A answer", async () => {
     const before = await readPaymentSummary(admin);
     const key = crypto.randomUUID();

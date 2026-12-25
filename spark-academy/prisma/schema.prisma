@@ -469,6 +469,8 @@ model QuestionReply {
   userId     String
   text       String
   audioId    String?           @unique
+  imageId    String?           @unique
+  image      AudioAttachment?  @relation("ReplyImage", fields: [imageId], references: [id], onDelete: Restrict)
   teacherPaid Boolean          @default(false)
   createdAt  DateTime          @default(now()) @db.Timestamptz(3)
   question   AnonymousQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
@@ -491,6 +493,7 @@ model AudioAttachment {
   owner     User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   question  AnonymousQuestion? @relation("QuestionAudio")
   reply     QuestionReply?     @relation("ReplyAudio")
+  imageReply QuestionReply?    @relation("ReplyImage")
   imageQuestion AnonymousQuestion? @relation("QuestionImage")
 }
 

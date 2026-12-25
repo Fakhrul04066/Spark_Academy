@@ -60,7 +60,7 @@ export async function createQaQuestion(
     if (images.length) {
       const available = await tx.audioAttachment.count({ where: {
         id: { in: images }, ownerId: userId, mime: { startsWith: "image/" },
-        question: null, reply: null, imageQuestion: null, qaImage: null,
+        question: null, reply: null, imageQuestion: null, qaImage: null, imageReply: null,
       } });
       check(available === images.length, 400, "An image is unavailable or already attached.");
     }

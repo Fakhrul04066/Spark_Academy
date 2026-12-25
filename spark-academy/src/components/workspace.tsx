@@ -8,10 +8,11 @@ import { BLOOD_GROUPS } from "@/lib/profile";
 import { learningResourceTypes } from "@/lib/learning-resources";
 import { hideMergedLegacySubjects } from "@/lib/curriculum-data";
 import { enrollmentSubjectGroups, selectedEnrollmentSubjectIds } from "@/lib/enrollment-subject-groups";
+import { resourceSubjectGroups } from "@/lib/resource-subjects";
 
 import Link from "next/link";
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { Fragment, useCallback, useEffect, useState, useRef } from "react";
 
 import {
   BookOpen,
@@ -1528,7 +1529,24 @@ function RecordForm({
   const enrollmentGroups = enrollmentBatch ? enrollmentSubjectGroups(catalog.subjects || [], catalog.batches?.find((batch: Row) => batch.id === enrollmentBatch)?.className || "") : [];
   const existingSubjects: string[] = value?.batchId === enrollmentBatch ? value?.subjectIds || [] : [];
   const unrestricted = Boolean(value && value.batchId === enrollmentBatch && !value.restrictSubjects);
-  const [classSelection, setClassSelection] = useState({ teacherId: "", batchId: "", subjectId: "" });
+  const [classSelection, setClassSelection] = useState({ teacherId: value?.teacherId ?? "", batchId: value?.batchId ?? "", subjectId: value?.subjectId ?? "" });
+  const classSubjectGroups = classSelection.batchId ? enrollmentSubjectGroups(catalog.subjects || [], catalog.batches?.find((batch: Row) => batch.id === classSelection.batchId)?.className || "") : [];
+  const classSubjectOptions = classSubjectGroups.map((group) => ({ id: value && value.batchId === classSelection.batchId && [...group.ids, ...group.legacyIds].includes(value.subjectId) ? value.subjectId : group.ids[0], name: group.label }));
+  if (value && value.batchId === classSelection.batchId && value.subjectId && !classSubjectOptions.some((subject) => subject.id === value.subjectId)) {
+    const original = (catalog.subjects || []).find((subject: Row) => subject.id === value.subjectId);
+    if (original) classSubjectOptions.push({ id: original.id, name: original.name });
+  }
+  const [resourceBatch, setResourceBatch] = useState(value?.batchId ?? "");
+  const [resourceSubject, setResourceSubject] = useState<string | null>(null);
+  const [resourceChapter, setResourceChapter] = useState(value?.chapterId ?? "");
+  const resourceGroups = resourceBatch ? resourceSubjectGroups(catalog.subjects || [], catalog.batches?.find((batch: Row) => batch.id === resourceBatch)?.className || "", value?.batchId === resourceBatch ? value?.chapterId : undefined) : [];
+  if (value?.batchId === resourceBatch && value?.chapterId && !resourceGroups.some((group) => group.chapters.some((chapter) => chapter.id === value.chapterId))) {
+    const originalSubject = (catalog.subjects || []).find((subject: Row) => subject.chapters?.some((chapter: Row) => chapter.id === value.chapterId));
+    const originalChapter = originalSubject?.chapters.find((chapter: Row) => chapter.id === value.chapterId);
+    if (originalSubject && originalChapter) resourceGroups.push({ label: originalSubject.name, chapters: [{ id: originalChapter.id, name: originalChapter.name }] });
+  }
+  const selectedResourceSubject = resourceSubject ?? resourceGroups.find((group) => group.chapters.some((chapter) => chapter.id === resourceChapter))?.label ?? "";
+  const resourceChapters = resourceGroups.find((group) => group.label === selectedResourceSubject)?.chapters || [];
   const [classNumber, setClassNumber] = useState(value?.classNumber?.toString() ?? "");
   const [numberLoading, setNumberLoading] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
@@ -1566,6 +1584,7 @@ function RecordForm({
   }, [fields]);
 
   const choices = (source: string) => {
+    if (module === "class-records" && source === "subjects") return classSubjectOptions;
     if (module === "class-records" && source === "teachers" && value?.teacher &&
       !catalog.teachers?.some((teacher: Row) => teacher.id === value.teacherId)) {
       return [...(catalog.teachers || []), { id: value.teacherId, name: value.teacher.name }];
@@ -1631,7 +1650,9 @@ function RecordForm({
       {module === "assignments" && <fieldset className="mb-4"><legend>Batches for this teacher</legend><p className="muted">The selected subjects will be assigned in each selected batch.</p><div className="flex flex-wrap gap-3">{(catalog.batches || []).map((batch: Row) => <label key={batch.id}><input type="checkbox" name="batchIds" value={batch.id} /> {batch.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (
-          <label className="label" key={f.key}>
+          <Fragment key={f.key}>
+          {module === "resources" && f.key === "chapterId" && <label className="label">Subject<select aria-label="Subject" className="input" required value={selectedResourceSubject} disabled={!resourceBatch} onChange={(event) => { setResourceSubject(event.target.value); setResourceChapter(""); }}><option value="" disabled>Choose subject</option>{resourceGroups.map((group) => <option key={group.label} value={group.label}>{group.label}</option>)}</select></label>}
+          <label className="label">
             {f.label}
             {f.source || f.options ? (
               <select
@@ -1639,13 +1660,14 @@ function RecordForm({
                 className="input"
                 name={f.key}
                 required
-                defaultValue={value?.[f.key] || (f.key === "payment" ? "Unpaid" : "")}
-                onChange={module === "enrollments" && f.key === "batchId" ? (event) => { setEnrollmentBatch(event.target.value); setSubjectOverrides({}); } : module === "class-records" && ["teacherId", "batchId", "subjectId"].includes(f.key) ? (event) => { const selected = event.target.value; if (!value) setClassSelection((previous) => ({ ...previous, [f.key]: selected })); if (f.key === "teacherId") { const teacher = (catalog.teachers || []).find((item: Row) => item.id === selected); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } } : undefined}
+                {...(module === "resources" && f.key === "batchId" ? { value: resourceBatch } : module === "resources" && f.key === "chapterId" ? { value: resourceChapter, disabled: !selectedResourceSubject } : module === "class-records" && f.key === "subjectId" ? { value: classSelection.subjectId, disabled: !classSelection.batchId } : { defaultValue: value?.[f.key] || (f.key === "payment" ? "Unpaid" : "") })}
+                onChange={module === "resources" && f.key === "batchId" ? (event) => { setResourceBatch(event.target.value); setResourceSubject(""); setResourceChapter(""); } : module === "resources" && f.key === "chapterId" ? (event) => setResourceChapter(event.target.value) : module === "enrollments" && f.key === "batchId" ? (event) => { setEnrollmentBatch(event.target.value); setSubjectOverrides({}); } : module === "class-records" && ["teacherId", "batchId", "subjectId"].includes(f.key) ? (event) => { const selected = event.target.value; setClassSelection((previous) => ({ ...previous, [f.key]: selected, ...(f.key === "batchId" && selected !== previous.batchId ? { subjectId: "" } : {}) })); if (f.key === "teacherId") { const teacher = (catalog.teachers || []).find((item: Row) => item.id === selected); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } } : undefined}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
                 </option>
                 {(
+                  (module === "resources" && f.key === "chapterId" ? resourceChapters : null) ||
                   f.options?.map((v) => ({ id: v, name: v })) ||
                   choices(f.source!)
                 ).map((v: Row) => (
@@ -1695,6 +1717,7 @@ function RecordForm({
               />
             )}
           </label>
+          </Fragment>
         ))}
       </div>
       {module === "revision" && <RevisionDatesFields />}

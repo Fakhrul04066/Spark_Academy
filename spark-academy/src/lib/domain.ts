@@ -80,6 +80,7 @@ export function anonymousQuestion(q: {
     id: string;
     text: string;
     audioId: string | null;
+    imageId?: string | null;
     createdAt: Date;
     user?: { role: string };
   }[];
@@ -97,6 +98,7 @@ export function anonymousQuestion(q: {
       id: r.id,
       text: r.text,
       audioId: r.audioId,
+      imageId: r.imageId || null,
       createdAt: r.createdAt,
       author: r.user?.role === "ADMIN" ? "Admin" : "Anonymous Teacher",
     })),

@@ -13,6 +13,7 @@ import { check, audit, HttpError } from "@/lib/security";
 import { defaultRevisionDates, moveDay, weekDays } from "@/lib/dashboard";
 import { learningResourceTypes } from "@/lib/learning-resources";
 import { curriculumDisplaySubject, legacySourcesForSubject } from "@/lib/curriculum-data";
+import { enrollmentSubjectGroups } from "@/lib/enrollment-subject-groups";
 import {
   anonymousQuestion,
   dhakaDate,
@@ -169,7 +170,13 @@ export async function getData(
       const teacherId = id.parse(params.get("teacherId"));
       const batchId = id.parse(params.get("batchId"));
       const subjectId = id.parse(params.get("subjectId"));
-      const result = await db.teacherClassRecord.aggregate({ where: { teacherId, batchId, subjectId }, _max: { classNumber: true } });
+      const [batch, subjects] = await Promise.all([
+        db.batch.findUnique({ where: { id: batchId }, select: { className: true } }),
+        db.subject.findMany({ select: { id: true, name: true, curriculumLevel: true } }),
+      ]);
+      const group = enrollmentSubjectGroups(subjects, batch?.className ?? "").find((item) => [...item.ids, ...item.legacyIds].includes(subjectId));
+      const subjectIds = group ? [...group.ids, ...group.legacyIds] : [subjectId];
+      const result = await db.teacherClassRecord.aggregate({ where: { teacherId, batchId, subjectId: { in: subjectIds } }, _max: { classNumber: true } });
       check((result._max.classNumber ?? 0) < 999999, 400, "No more class numbers are available.");
       return { classNumber: (result._max.classNumber ?? 0) + 1 };
     }
@@ -1447,10 +1454,11 @@ export async function mutate(
         questionId: id,
         text: z.string().max(10000),
         audioId: id.optional(),
+        imageId: id.optional(),
       })
       .strict()
       .parse(body);
-    check(data.text.trim() || data.audioId, 400, "Add text or audio");
+    check(data.text.trim() || data.audioId || data.imageId, 400, "Add text, audio or an image");
     const q = await db.anonymousQuestion.findUniqueOrThrow({
       where: { id: data.questionId },
     });
@@ -1466,10 +1474,16 @@ export async function mutate(
             imageQuestion: null,
             question: null,
             reply: null,
+            imageReply: null,
+            qaImage: null,
           },
         }),
       );
     const reply = await db.$transaction(async (tx) => {
+      if (data.imageId) check(await tx.audioAttachment.findFirst({ where: {
+        id: data.imageId, ownerId: u.id, mime: { startsWith: "image/" },
+        question: null, reply: null, imageQuestion: null, qaImage: null, imageReply: null,
+      } }), 400, "Image is unavailable or already attached.");
       const answer = await tx.questionReply.create({ data: { ...data, userId: u.id } });
       await tx.notification.create({
         data: {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { readQa } from "@/services/qa-access";
 import { QaQuestionForm, type QaDraft } from "./qa-question-form";
 import { VoiceRecorder } from "./voice-recorder";
+import { ImageAttachment } from "./image-attachment";
 import "./qa-page.css";
 
 type Board = Awaited<ReturnType<typeof readQa>>;
@@ -153,6 +154,8 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
   const [formError, setFormError] = useState("");
   const [openComments, setOpenComments] = useState<string | null>(null);
   const [audioId, setAudio] = useState("");
+  const [answerImageId, setAnswerImage] = useState("");
+  const [answerImageBusy, setAnswerImageBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -185,7 +188,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
   const subjects = new Map(board?.subjects.map(({ id, name }) => [id, name]));
   const open = (next: "ask" | Question) => {
     if (busy) return;
-    setAudio(""); setFormError("");
+    setAudio(""); setAnswerImage(""); setFormError("");
     setDialog(next);
   };
   const update = () => setRefresh((value) => value + 1);
@@ -280,7 +283,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           <strong><CircleCheck size={17} /> {student ? "Answer" : reply.author === "Admin" ? "Admin’s answer" : "Teacher’s answer"}</strong>
           {admin && reply.responderName && <p>Answered by: {reply.responderName}</p>}
           {!student && <small>{timeAgo(reply.createdAt)}</small>}
-          {reply.text && <p>{reply.text}</p>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={"/api/audio/" + reply.audioId + "?stream=1"} />}
+          {reply.text && <p>{reply.text}</p>}{reply.imageId && <a href={"/api/question-images/" + reply.imageId} target="_blank" rel="noreferrer"><img className="sq-image" src={"/api/question-images/" + reply.imageId} alt="Answer attachment" loading="lazy" /></a>}{reply.audioId && <audio controls preload="none" aria-label="Answer recording" src={"/api/audio/" + reply.audioId + "?stream=1"} />}
         </div>)}
         {student && answered && <div className="sq-understood">
           <span>{item.understood ? "Marked as understood" : "Did this clear your doubt?"}</span>
@@ -314,15 +317,16 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         const text = String(new FormData(event.currentTarget).get("text") ?? "");
         setBusy(true); setFormError("");
         try {
-          await request("question-replies", { questionId: dialog.id, text, ...(audioId ? { audioId } : {}) });
+          await request("question-replies", { questionId: dialog.id, text, ...(audioId ? { audioId } : {}), ...(answerImageId ? { imageId: answerImageId } : {}) });
           setDialog(null); update();
         } catch (e) { setFormError(e instanceof Error ? e.message : "Request failed"); }
         finally { setBusy(false); }
       }}>
         <label>Your explanation<textarea name="text" rows={4} maxLength={10000} /></label>
         <VoiceRecorder onUploaded={setAudio} />
+        <ImageAttachment onUploaded={setAnswerImage} onBusyChange={setAnswerImageBusy} />
         {formError && <p className="sq-notice" role="alert">{formError}</p>}
-        <button className="sq-primary" disabled={busy}>{busy ? "Submitting…" : "Post Answer"}</button>
+        <button className="sq-primary" disabled={busy || answerImageBusy}>{busy ? "Submitting…" : "Post Answer"}</button>
       </form>
     </QaDialog>}
   </section>;

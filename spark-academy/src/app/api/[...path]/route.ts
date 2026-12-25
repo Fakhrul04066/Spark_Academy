@@ -171,7 +171,7 @@ async function handler(req: Request, ctx: Context) {
     }
     if (resource === "question-images") {
       if (req.method === "POST") {
-        check(u.role === "STUDENT");
+        check(["STUDENT", "TEACHER", "ADMIN"].includes(u.role));
         const form = await req.formData();
         const f = form.get("image");
         check(
@@ -209,10 +209,10 @@ async function handler(req: Request, ctx: Context) {
       );
       const attachment = await db.audioAttachment.findUniqueOrThrow({
         where: { id: path[1] },
-        include: { imageQuestion: true, qaImage: { include: { question: true } } },
+        include: { imageQuestion: true, qaImage: { include: { question: true } }, imageReply: { include: { question: true } } },
       });
       check(attachment.mime.startsWith("image/"), 404, "Image not found");
-      const question = attachment.imageQuestion || attachment.qaImage?.question;
+      const question = attachment.imageQuestion || attachment.qaImage?.question || attachment.imageReply?.question;
       if (u.role !== "ADMIN" && attachment.ownerId !== u.id) {
         check(question);
         await checkQaMedia(u, question);

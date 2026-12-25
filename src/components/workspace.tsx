@@ -6,6 +6,8 @@ import { StudentBilling } from "./billing";
 import { ClassRecordDetails, TeacherClasses, type ClassRecord } from "./teacher-classes";
 import { BLOOD_GROUPS } from "@/lib/profile";
 import { learningResourceTypes } from "@/lib/learning-resources";
+import { hideMergedLegacySubjects } from "@/lib/curriculum-data";
+import { enrollmentSubjectGroups, selectedEnrollmentSubjectIds } from "@/lib/enrollment-subject-groups";
 
 import Link from "next/link";
 
@@ -231,6 +233,7 @@ export function Workspace({
     [batchFilter, setBatchFilter] = useState(""),
     [teacherFilter, setTeacherFilter] = useState(""),
     [examFilter, setExamFilter] = useState(""),
+    [subjectFilter, setSubjectFilter] = useState(""),
     [dateFilter, setDateFilter] = useState(""),
     [routineDate, setRoutineDate] = useState(() => dhakaDate()),
     [studentFilter, setStudentFilter] = useState("");
@@ -251,7 +254,7 @@ export function Workspace({
       }
       const [d, c] = await Promise.all([
         api(
-          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${role === "ADMIN" && module === "routines" ? routineDate : dateFilter}&studentId=${encodeURIComponent(studentFilter)}&teacherId=${encodeURIComponent(teacherFilter)}${role === "ADMIN" && module === "results" ? `&examId=${encodeURIComponent(examFilter)}` : ""}`,
+          `${endpoint}?page=${page}&q=${encodeURIComponent(query)}&batchId=${encodeURIComponent(batchFilter)}&date=${role === "ADMIN" && module === "routines" ? routineDate : dateFilter}&studentId=${encodeURIComponent(studentFilter)}&teacherId=${encodeURIComponent(teacherFilter)}${role === "ADMIN" && module === "chapters" ? `&subjectId=${encodeURIComponent(subjectFilter)}` : ""}${role === "ADMIN" && module === "results" ? `&examId=${encodeURIComponent(examFilter)}` : ""}`,
         ),
         api(role === "ADMIN" && module === "results" ? "catalog?resultExams=1" : "catalog"),
       ]);
@@ -288,7 +291,7 @@ export function Workspace({
     } finally {
       if (sequence === requestId.current) setLoading(false);
     }
-  }, [endpoint, page, query, module, recordId, role, batchFilter, dateFilter, studentFilter, teacherFilter, examFilter, routineDate]);
+  }, [endpoint, page, query, module, recordId, role, batchFilter, dateFilter, studentFilter, teacherFilter, examFilter, routineDate, subjectFilter]);
 
   useEffect(() => {
     load();
@@ -306,6 +309,7 @@ export function Workspace({
     setBatchFilter("");
     setTeacherFilter("");
     setExamFilter("");
+    setSubjectFilter("");
     setDateFilter("");
     setStudentFilter("");
     setSuccess("");
@@ -641,6 +645,15 @@ export function Workspace({
                     <select className="input" aria-label="Select an exam" value={examFilter} onChange={(event) => { setExamFilter(event.target.value); setPage(1); }}>
                       <option value="">Choose an exam</option>
                       {(catalog.resultExams || []).map((exam: Row) => <option key={exam.id} value={exam.id}>{exam.title} · {exam.batch.name}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {module === "chapters" && role === "ADMIN" && (
+                  <label className="label card mb-5">Select a subject
+                    <select className="input" aria-label="Select a subject" value={subjectFilter} onChange={(event) => { setSubjectFilter(event.target.value); setPage(1); }}>
+                      <option value="">All subjects</option>
+                      {hideMergedLegacySubjects((catalog.subjects || []).filter((subject: Row) => subject.chapters?.some((chapter: Row) => !chapter.hiddenFromCatalog))).map((subject: Row) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
                     </select>
                   </label>
                 )}
@@ -1202,7 +1215,7 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
-                                {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? (catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id)).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
+                                {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? hideMergedLegacySubjects((catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id))).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
                                 {module === "teachers" && <p className="mt-2">Per-class payment: {r.classRateMinor == null ? "Not set" : `৳${(r.classRateMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}`}</p>}
                                 {module === "teachers" && r.role === "ADMIN" && <p className="mt-2">Admin &amp; teacher</p>}
                                 {r.active !== undefined && (
@@ -1510,11 +1523,35 @@ function RecordForm({
 }) {
   const [imageId, setImageId] = useState("");
   const [classAmount, setClassAmount] = useState(value?.amountTaka ?? "");
+  const [enrollmentBatch, setEnrollmentBatch] = useState(value?.batchId ?? "");
+  const [subjectOverrides, setSubjectOverrides] = useState<Record<string, boolean>>({});
+  const enrollmentGroups = enrollmentBatch ? enrollmentSubjectGroups(catalog.subjects || [], catalog.batches?.find((batch: Row) => batch.id === enrollmentBatch)?.className || "") : [];
+  const existingSubjects: string[] = value?.batchId === enrollmentBatch ? value?.subjectIds || [] : [];
+  const unrestricted = Boolean(value && value.batchId === enrollmentBatch && !value.restrictSubjects);
+  const [classSelection, setClassSelection] = useState({ teacherId: "", batchId: "", subjectId: "" });
+  const [classNumber, setClassNumber] = useState(value?.classNumber?.toString() ?? "");
+  const [numberLoading, setNumberLoading] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [audioId, setAudioId] = useState(""),
     [busy, setBusy] = useState(false),
     [people, setPeople] = useState<Row>({}),
     [error, setError] = useState("");
+
+  useEffect(() => {
+    if (module !== "class-records" || value) return;
+    const { teacherId, batchId, subjectId } = classSelection;
+    setClassNumber("");
+    if (!teacherId || !batchId || !subjectId) { setNumberLoading(false); return; }
+    let active = true;
+    setNumberLoading(true);
+    setError("");
+    const query = new URLSearchParams({ teacherId, batchId, subjectId });
+    api(`class-record-next-number?${query.toString()}`)
+      .then((result) => { if (active) setClassNumber(String(result.classNumber)); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load the next class number."); })
+      .finally(() => { if (active) setNumberLoading(false); });
+    return () => { active = false; };
+  }, [module, value, classSelection]);
 
   useEffect(() => {
     for (const source of ["students", "teachers"])
@@ -1535,7 +1572,7 @@ function RecordForm({
     }
     return source === "chapters"
       ? (catalog.subjects || []).flatMap((s: Row) =>
-          s.chapters.map((c: Row) => ({ ...c, name: `${s.name} / ${c.name}` })),
+          s.chapters.filter((c: Row) => !c.hiddenFromCatalog || c.id === value?.chapterId).map((c: Row) => ({ ...c, name: `${s.name} / ${c.name}` })),
         )
       : people[source] || catalog[source] || [];
   };
@@ -1554,7 +1591,12 @@ function RecordForm({
           if (f.type === "datetime-local") v = new Date(v).toISOString();
           body[f.key] = v;
         }
-        if (module === "enrollments" || module === "assignments") {
+        if (module === "enrollments") {
+          body.subjectIds = selectedEnrollmentSubjectIds(enrollmentGroups, existingSubjects, unrestricted, subjectOverrides);
+          if (!enrollmentGroups.some((group) => subjectOverrides[group.label] ?? (unrestricted || [...group.ids, ...group.legacyIds].some((id) => existingSubjects.includes(id))))) { setError("Choose at least one subject."); setBusy(false); return; }
+          if (unrestricted && Object.keys(subjectOverrides).length === 0) body.restrictSubjects = false;
+        }
+        if (module === "assignments") {
           body.subjectIds = fd.getAll("subjectIds").map(String);
           if (!body.subjectIds.length) { setError("Choose at least one subject."); setBusy(false); return; }
         }
@@ -1585,7 +1627,7 @@ function RecordForm({
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-      {["enrollments", "assignments"].includes(module) && <fieldset className="mb-4"><legend>{module === "assignments" ? "Subjects for this teacher" : "Subjects for this student"}</legend><p className="muted">{module === "assignments" ? "Choose one or more subjects for this teacher." : "Choose the subjects the student studies in this batch."}</p><div className="flex flex-wrap gap-3">{(catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} defaultChecked={value && module === "enrollments" ? (!value.restrictSubjects || value.subjectIds?.includes(subject.id)) : false} /> {subject.name}</label>)}</div></fieldset>}
+      {["enrollments", "assignments"].includes(module) && <fieldset className="mb-4"><legend>{module === "assignments" ? "Subjects for this teacher" : "Subjects for this student"}</legend><p className="muted">{module === "assignments" ? "Choose one or more subjects for this teacher." : enrollmentBatch ? "Choose the subjects the student studies in this batch." : "Choose a batch to see its subjects."}</p><div className="flex flex-wrap gap-3">{module === "enrollments" ? enrollmentGroups.map((group) => <label key={group.label}><input type="checkbox" checked={subjectOverrides[group.label] ?? (unrestricted || [...group.ids, ...group.legacyIds].some((id) => existingSubjects.includes(id)))} onChange={(event) => setSubjectOverrides((previous) => ({ ...previous, [group.label]: event.target.checked }))} /> {group.label}</label>) : (catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} /> {subject.name}</label>)}</div></fieldset>}
       {module === "assignments" && <fieldset className="mb-4"><legend>Batches for this teacher</legend><p className="muted">The selected subjects will be assigned in each selected batch.</p><div className="flex flex-wrap gap-3">{(catalog.batches || []).map((batch: Row) => <label key={batch.id}><input type="checkbox" name="batchIds" value={batch.id} /> {batch.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (
@@ -1598,7 +1640,7 @@ function RecordForm({
                 name={f.key}
                 required
                 defaultValue={value?.[f.key] || (f.key === "payment" ? "Unpaid" : "")}
-                onChange={module === "class-records" && f.key === "teacherId" ? (event) => { const teacher = (catalog.teachers || []).find((item: Row) => item.id === event.target.value); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } : undefined}
+                onChange={module === "enrollments" && f.key === "batchId" ? (event) => { setEnrollmentBatch(event.target.value); setSubjectOverrides({}); } : module === "class-records" && ["teacherId", "batchId", "subjectId"].includes(f.key) ? (event) => { const selected = event.target.value; if (!value) setClassSelection((previous) => ({ ...previous, [f.key]: selected })); if (f.key === "teacherId") { const teacher = (catalog.teachers || []).find((item: Row) => item.id === selected); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } } : undefined}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
@@ -1628,8 +1670,9 @@ function RecordForm({
                 type={f.type === "money" ? "number" : f.type || "text"}
                 name={f.key}
                 {...(module === "class-records" && f.key === "amountTaka" ? { value: classAmount, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setClassAmount(event.target.value) } : {})}
+                {...(module === "class-records" && f.key === "classNumber" ? { value: classNumber, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setClassNumber(event.target.value), placeholder: numberLoading ? "Loading next class number…" : "Select teacher, batch and subject" } : {})}
                 defaultValue={
-                  module === "class-records" && f.key === "amountTaka" ? undefined : f.key === "classRateTaka" && value?.classRateMinor != null ? (value.classRateMinor / 100).toFixed(2) : value?.[f.key]
+                  module === "class-records" && ["amountTaka", "classNumber"].includes(f.key) ? undefined : f.key === "classRateTaka" && value?.classRateMinor != null ? (value.classRateMinor / 100).toFixed(2) : value?.[f.key]
                     ? f.type === "datetime-local"
                       ? new Date(
                           new Date(value[f.key]).getTime() -
@@ -1646,7 +1689,7 @@ function RecordForm({
                 }
                 required={f.required !== false}
                 minLength={f.type === "password" ? 12 : undefined}
-                min={f.type === "number" || f.type === "money" ? 0 : undefined}
+                min={f.key === "classNumber" ? 1 : f.type === "number" || f.type === "money" ? 0 : undefined}
                 max={f.type === "money" ? 1000000 : undefined}
                 step={f.type === "money" ? "0.01" : undefined}
               />

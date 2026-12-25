@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { anonymousQuestion, dhakaDate } from "@/lib/domain";
 import { check } from "@/lib/security";
+import { curriculumDisplaySubject, curriculumLevelForClass, hideMergedLegacySubjects, legacySourcesForSubject } from "@/lib/curriculum-data";
 
 const MONTHLY_LIMIT = 30;
 const PAGE_SIZE = 20;
@@ -37,6 +38,8 @@ async function reserveQaQuestion(tx: Prisma.TransactionClient, userId: string, b
   const now = new Date();
   check((await activeBatches(userId, now, tx)).includes(batchId), 403, "Active Q&A access is required for this batch.");
   const enrollment = await tx.enrollment.findUnique({ where: { userId_batchId: { userId, batchId } }, select: { restrictSubjects: true, subjectIds: true } });
+  const [batch, subject] = await Promise.all([tx.batch.findUnique({ where: { id: batchId }, select: { className: true } }), tx.subject.findUnique({ where: { id: subjectId }, select: { curriculumLevel: true } })]);
+  if (subject?.curriculumLevel) check(batch && curriculumLevelForClass(batch.className) === subject.curriculumLevel, 400, "This subject is not available for this batch.");
   if (enrollment?.restrictSubjects) check(enrollment.subjectIds.includes(subjectId), 403, "This subject is not included in your enrollment.");
   check(await questionsUsed(userId, now, tx) < MONTHLY_LIMIT, 429, "You have used all 30 questions for this month.");
   return now;
@@ -50,7 +53,7 @@ export async function createQaQuestion(
   return db.$transaction(async (tx) => {
     const now = await reserveQaQuestion(tx, userId, data.batchId, data.subjectId);
     if (data.qaChapterId) check(await tx.chapter.findFirst({
-      where: { id: data.qaChapterId, subjectId: data.subjectId }, select: { id: true },
+      where: { id: data.qaChapterId, subjectId: data.subjectId, hiddenFromCatalog: false }, select: { id: true },
     }), 400, "Select a chapter for this subject.");
     const images = data.imageId ? [data.imageId, ...imageIds] : imageIds;
     check(images.length <= 4 && new Set(images).size === images.length, 400, "Choose up to four different images.");
@@ -107,16 +110,17 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const [batches, subjects, enrollments] = await Promise.all([
     db.batch.findMany({ where: { id: { in: batchIds } }, orderBy: { name: "asc" },
       select: { id: true, name: true, className: true } }),
-    db.subject.findMany({ orderBy: { name: "asc" },
-      select: { id: true, name: true, chapters: { orderBy: { name: "asc" }, select: { id: true, name: true } } } }),
+    db.subject.findMany({ orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }],
+      select: { id: true, name: true, curriculumLevel: true, chapters: { where: { hiddenFromCatalog: false }, orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }], select: { id: true, name: true } } } }),
     student ? db.enrollment.findMany({ where: { userId: u.id }, select: { batchId: true, restrictSubjects: true, subjectIds: true } }) : Promise.resolve([]),
   ]);
   const assignments = batches.flatMap((batch) => {
     const enrollment = enrollments.find((item) => item.batchId === batch.id);
-    return subjects.filter((subject) => !enrollment?.restrictSubjects || enrollment.subjectIds.includes(subject.id))
+    const available = subjects.filter((subject) => (!subject.curriculumLevel || subject.curriculumLevel === curriculumLevelForClass(batch.className)) && (!enrollment?.restrictSubjects || enrollment.subjectIds.includes(subject.id)));
+    return hideMergedLegacySubjects(available)
       .map((subject) => ({ batchId: batch.id, subjectId: subject.id, batch, subject }));
   });
-  const visibleSubjects = student ? subjects.filter((subject) => assignments.some((item) => item.subjectId === subject.id)) : subjects;
+  const visibleSubjects = student ? subjects.filter((subject) => assignments.some((item) => item.subjectId === subject.id)) : hideMergedLegacySubjects(subjects);
   const own = { userId: u.id };
   const visible: Prisma.AnonymousQuestionWhereInput = student
     ? { OR: [own, classQuestions(batchIds)] }
@@ -127,6 +131,28 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const bookmarked = { bookmarks: { some: { userId: u.id } } };
   const tab = query.get("tab");
   const subject = query.get("subject");
+  const selectedSubject = subjects.find((item) => item.id === subject);
+  const legacyIds = selectedSubject ? subjects.filter((item) => legacySourcesForSubject(selectedSubject.name).includes(item.name)).map((item) => item.id) : [];
+  const classNames = selectedSubject?.curriculumLevel === "SSC" ? ["9", "10", "SSC"] : selectedSubject?.curriculumLevel === "HSC" ? ["11", "12", "HSC"] : [];
+  const misplacedChapter = "মৌলের পর্যায়বৃত্ত ধর্ম";
+  const familySubjects = selectedSubject ? subjects.filter((item) => item.curriculumLevel === selectedSubject.curriculumLevel && legacySourcesForSubject(item.name).some((name) => legacySourcesForSubject(selectedSubject.name).includes(name))) : [];
+  const familyChapterNames = [...new Set(familySubjects.flatMap((item) => item.chapters.map((chapter) => chapter.name)))];
+  const selectedChapterNames = selectedSubject?.chapters.map((chapter) => chapter.name) ?? [];
+  const excludedChapterNames = selectedSubject && legacySourcesForSubject(selectedSubject.name).includes("Physics") ? [...familyChapterNames, misplacedChapter] : familyChapterNames;
+  const legacyChapterFilter: Prisma.AnonymousQuestionWhereInput = { OR: [
+    { qaChapterId: null },
+    { qaChapter: { name: { in: selectedChapterNames } } },
+    { qaChapter: { name: { notIn: excludedChapterNames } } },
+  ] };
+  const misplacedPhysics = subjects.find((item) => item.name === "Physics");
+  const isChemistry = selectedSubject?.name === "SSC · রসায়ন" || selectedSubject?.name === "HSC · রসায়ন ১ম পত্র";
+  const legacyBranches: Prisma.AnonymousQuestionWhereInput[] = legacyIds.length && classNames.length
+    ? [{ subjectId: { in: legacyIds }, batch: { className: { in: classNames, mode: "insensitive" } }, ...legacyChapterFilter }]
+    : [];
+  if (isChemistry && misplacedPhysics && classNames.length) legacyBranches.push({ subjectId: misplacedPhysics.id, qaChapter: { name: misplacedChapter }, batch: { className: { in: classNames, mode: "insensitive" } } });
+  const subjectFilter: Prisma.AnonymousQuestionWhereInput = subject && legacyBranches.length
+    ? { OR: [{ subjectId: subject }, ...legacyBranches] }
+    : subject ? { subjectId: subject } : {};
   const term = query.get("q")?.trim().slice(0, 100);
   const page = Math.max(1, Math.min(500, Math.trunc(Number(query.get("page")) || 1)));
   const where: Prisma.AnonymousQuestionWhereInput = { AND: [
@@ -134,7 +160,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
     student && tab === "mine" ? own : {},
     student && tab === "saved" ? bookmarked : {},
     !student && tab === "queue" ? { ...pending, hidden: false, ...(admin ? { publishedToTeachersAt: null } : {}) } : {},
-    subject ? { subjectId: subject } : {},
+    subjectFilter,
     term ? { OR: [
       { topic: { contains: term, mode: "insensitive" } },
       { text: { contains: term, mode: "insensitive" } },
@@ -177,7 +203,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
     answeredCount, pendingCount, savedCount,
     hasMore: rows.length > PAGE_SIZE,
     items: rows.slice(0, PAGE_SIZE).map((row) => ({
-      ...anonymousQuestion(row), className: row.batch.className, subject: row.subject.name, mine: row.userId === u.id,
+      ...anonymousQuestion(row), className: row.batch.className, subject: curriculumDisplaySubject(row.subject.name, row.batch.className, row.qaChapter?.name), mine: row.userId === u.id,
       ...(admin ? { asker: row.user ? { name: row.user.name, studentCode: row.user.studentCode } : null } : {}),
       replies: anonymousQuestion(row).replies.map((reply, index) => ({ ...reply, ...(admin ? { responderName: row.replies[index].user.name } : {}) })),
       publishedToTeachers: row.publishedToTeachersAt !== null,

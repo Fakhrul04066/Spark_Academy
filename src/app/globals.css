@@ -2259,6 +2259,17 @@ body {
 .app-shell .input::placeholder { color: var(--muted); }
 .app-shell :is(a, button, input, select, textarea):focus-visible { outline-color: var(--site-accent); }
 
+/* Keep text-field focus visible but subtle in both workspace themes. */
+:is(.app-shell, .spark-login, .spark-landing) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  outline: 1px solid #91b5a0;
+  outline-offset: 1px;
+  border-color: #91b5a0;
+}
+.app-shell[data-theme="light"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  outline-color: #47765b;
+  border-color: #47765b;
+}
+
 .app-shell .recharts-cartesian-axis-tick text { fill: var(--muted); }
 .app-shell .recharts-cartesian-grid line { stroke: var(--line); }
 .app-shell .recharts-default-tooltip {

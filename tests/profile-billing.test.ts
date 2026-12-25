@@ -49,6 +49,10 @@ describe("Profiles and payment records", () => {
           paid: index < 4, amountMinor: index < 4 ? 2500 : 4000,
         })),
       });
+      const nextParams = new URLSearchParams({ teacherId: teacher.id, batchId, subjectId });
+      expect(await getData(admin, "class-record-next-number", nextParams)).toEqual({ classNumber: 11 });
+      expect(await getData(admin, "class-record-next-number", new URLSearchParams({ teacherId: admin.id, batchId, subjectId }))).toEqual({ classNumber: 1 });
+      await expect(getData(teacher, "class-record-next-number", nextParams)).rejects.toThrow("Access denied");
       await db.anonymousQuestion.createMany({
         data: entries.map((index) => ({
           id: `${key}-${index}`, userId: student.id, batchId, subjectId, topic: "Test Q&A", text: "Question",

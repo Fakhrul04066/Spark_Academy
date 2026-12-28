@@ -9,6 +9,7 @@ import { learningResourceTypes } from "@/lib/learning-resources";
 import { hideMergedLegacySubjects } from "@/lib/curriculum-data";
 import { enrollmentSubjectGroups, selectedEnrollmentSubjectIds } from "@/lib/enrollment-subject-groups";
 import { resourceSubjectGroups } from "@/lib/resource-subjects";
+import { annualStudentIdPrefix } from "@/lib/student-id";
 
 import Link from "next/link";
 
@@ -95,6 +96,7 @@ const forms: Record<string, Field[]> = {
   batches: [
     { key: "name", label: "Batch name" },
     { key: "className", label: "Class" },
+    { key: "studentIdPrefix", label: "Student ID prefix (e.g. 2710, SR27, HR27)", required: false },
   ],
   subjects: [{ key: "name", label: "Subject name" }],
   chapters: [
@@ -1216,6 +1218,7 @@ export function Workspace({
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </p>
+                                {module === "batches" && <p className="mt-2">Student ID prefix: {r.studentIdPrefix ? annualStudentIdPrefix(r.studentIdPrefix) : "Not configured"}</p>}
                                 {module === "enrollments" && <p className="mt-2">Subjects: {r.restrictSubjects ? hideMergedLegacySubjects((catalog.subjects || []).filter((subject: Row) => r.subjectIds?.includes(subject.id))).map((subject: Row) => subject.name).join(", ") || "None" : "All subjects (existing enrollment)"}</p>}
                                 {module === "teachers" && <p className="mt-2">Per-class payment: {r.classRateMinor == null ? "Not set" : `৳${(r.classRateMinor / 100).toLocaleString("en-BD", { maximumFractionDigits: 2 })}`}</p>}
                                 {module === "teachers" && r.role === "ADMIN" && <p className="mt-2">Admin &amp; teacher</p>}
@@ -1647,6 +1650,7 @@ function RecordForm({
       </div>
       {error && <p className="error">{error}</p>}
       {["enrollments", "assignments"].includes(module) && <fieldset className="mb-4"><legend>{module === "assignments" ? "Subjects for this teacher" : "Subjects for this student"}</legend><p className="muted">{module === "assignments" ? "Choose one or more subjects for this teacher." : enrollmentBatch ? "Choose the subjects the student studies in this batch." : "Choose a batch to see its subjects."}</p><div className="flex flex-wrap gap-3">{module === "enrollments" ? enrollmentGroups.map((group) => <label key={group.label}><input type="checkbox" checked={subjectOverrides[group.label] ?? (unrestricted || [...group.ids, ...group.legacyIds].some((id) => existingSubjects.includes(id)))} onChange={(event) => setSubjectOverrides((previous) => ({ ...previous, [group.label]: event.target.checked }))} /> {group.label}</label>) : (catalog.subjects || []).map((subject: Row) => <label key={subject.id}><input type="checkbox" name="subjectIds" value={subject.id} /> {subject.name}</label>)}</div></fieldset>}
+      {module === "enrollments" && enrollmentBatch && !catalog.batches?.find((batch: Row) => batch.id === enrollmentBatch)?.studentIdPrefix && <p className="muted">This batch has no student ID prefix. Set one in Batch management to assign new IDs automatically.</p>}
       {module === "assignments" && <fieldset className="mb-4"><legend>Batches for this teacher</legend><p className="muted">The selected subjects will be assigned in each selected batch.</p><div className="flex flex-wrap gap-3">{(catalog.batches || []).map((batch: Row) => <label key={batch.id}><input type="checkbox" name="batchIds" value={batch.id} /> {batch.name}</label>)}</div></fieldset>}
       <div className="grid two">
         {fields.map((f) => (

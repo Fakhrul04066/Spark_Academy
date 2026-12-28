@@ -45,6 +45,7 @@ model QaBookmark {
 }
 
 model User {
+  studentIdRepairs StudentIdRepair[]
   profilePhoto ProfilePhoto?
   examQuestionImages ExamQuestionImage[]
   giftSpin         GiftSpin?
@@ -93,6 +94,18 @@ model User {
   audio            AudioAttachment[]
   audit            AuditLog[]
   fees             StudentFee[]
+}
+
+model StudentIdRepair {
+  id        String   @id @default(cuid())
+  userId    String
+  oldCode   String?
+  newCode   String
+  actorId   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model GiftSpin {
@@ -151,6 +164,8 @@ model Batch {
   id          String              @id @default(cuid())
   name        String              @unique
   className   String
+  studentIdPrefix String?
+  archived    Boolean             @default(false)
   createdAt   DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
   qaAccess    QaAccess[]

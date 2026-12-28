@@ -1,4 +1,7 @@
 import { checkQaStaffAccess, createQaQuestion } from "./qa-access";
+import { notifyAdminsOfQuestion } from "./qa-email-notification";
+import { annualStudentIdPrefix, nextStudentIdForPrefix } from "@/lib/student-id";
+import { applyStudentIdRepairs, previewStudentIdRepairs } from "./student-id-repair";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { BLOOD_GROUPS } from "@/lib/profile";
@@ -60,7 +63,7 @@ const resourceLink = z
   }, "Enter a secure public HTTPS resource URL")
   .transform(safeUrl);
 const fields = {
-  batches: z.object({ name: str, className: str }).strict(),
+  batches: z.object({ name: str, className: str, studentIdPrefix: z.string().trim().regex(/^(?:\d{4}|(?:SR|HR)\d{2})$/, "Use a prefix such as 2710, SR27 or HR27.").or(z.literal("").transform(() => null)).nullable().optional() }).strict(),
   subjects: z.object({ name: str }).strict(),
   chapters: z.object({ name: str, subjectId: id }).strict(),
   enrollments: z.object({ userId: id, batchId: id, subjectIds: z.array(id).min(1).max(200), restrictSubjects: z.boolean().optional() }).strict(),
@@ -165,6 +168,9 @@ export async function getData(
   const q = (params.get("q") || "").slice(0, 100);
   const academic = await academicWhere(u);
   switch (resource) {
+    case "student-id-repairs":
+      check(u.role === "ADMIN");
+      return previewStudentIdRepairs();
     case "class-record-next-number": {
       check(u.role === "ADMIN");
       const teacherId = id.parse(params.get("teacherId"));
@@ -220,7 +226,7 @@ export async function getData(
         include: { chapters: { orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }] } },
         orderBy: [{ curriculumOrder: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       });
-      const batches = await db.batch.findMany({ where: { id: { in: ids } } });
+      const batches = await db.batch.findMany({ where: { id: { in: ids }, archived: false } });
       const teachers = await db.user.findMany({
         where: {
           role: { in: ["TEACHER", "ADMIN"] },
@@ -333,7 +339,7 @@ export async function getData(
     }
     case "batches":
       return db.batch.findMany({
-        where: { id: { in: ids }, name: { contains: q, mode: "insensitive" } },
+        where: { id: { in: ids }, archived: false, name: { contains: q, mode: "insensitive" } },
         skip,
         take,
       });
@@ -888,6 +894,7 @@ export async function mutate(
   body: unknown,
 ): Promise<{ id?: string; saved?: boolean }> {
   const methods: Record<string, string[]> = {
+    "student-id-repairs": ["POST"],
     "teacher-payments": ["PATCH"],
     "class-records": ["POST", "PATCH"],
     "fee-charges": ["POST"],
@@ -923,6 +930,11 @@ export async function mutate(
   );
   const raw = z.object({ id: id.optional() }).passthrough().parse(body);
   const target = raw.id;
+  if (resource === "student-id-repairs") {
+    check(u.role === "ADMIN");
+    const repair = z.object({ confirm: z.literal(true), changes: z.array(z.object({ id, oldCode: z.string().nullable(), newCode: z.string().regex(/^(?:\d{7}|(?:SR|HR)\d{5})$/) }).strict()) }).strict().parse(body);
+    return applyStudentIdRepairs(u.id, repair.changes);
+  }
   if (resource === "exam-result-sms-retry") {
     check(u.role === "ADMIN");
     const examId = id.parse(target);
@@ -1445,6 +1457,11 @@ export async function mutate(
         }),
       );
     const q = await createQaQuestion(u.id, data, imageIds);
+    try {
+      await notifyAdminsOfQuestion(q.id);
+    } catch {
+      console.error("Could not prepare Q&A admin email notifications.");
+    }
     return { id: q.id };
   }
   if (resource === "question-replies") {
@@ -1665,11 +1682,27 @@ export async function mutate(
         : await db.chapter.create({ data: d });
       break;
     }
-    case "enrollments":
-      result = target
-        ? await db.enrollment.update({ where: { id: target }, data: { ...fields.enrollments.parse(data), restrictSubjects: fields.enrollments.parse(data).restrictSubjects ?? true } })
-        : await db.enrollment.create({ data: { ...fields.enrollments.parse(data), restrictSubjects: fields.enrollments.parse(data).restrictSubjects ?? true } });
+    case "enrollments": {
+      const enrollment = fields.enrollments.parse(data);
+      result = await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('spark-student-id'))`;
+        const row = target
+          ? await tx.enrollment.update({ where: { id: target }, data: { ...enrollment, restrictSubjects: enrollment.restrictSubjects ?? true } })
+          : await tx.enrollment.create({ data: { ...enrollment, restrictSubjects: enrollment.restrictSubjects ?? true } });
+        const [student, batch] = await Promise.all([
+          tx.user.findUniqueOrThrow({ where: { id: enrollment.userId }, select: { studentCode: true } }),
+          tx.batch.findUniqueOrThrow({ where: { id: enrollment.batchId }, select: { studentIdPrefix: true } }),
+        ]);
+        if (!student.studentCode && batch.studentIdPrefix) {
+          const prefix = annualStudentIdPrefix(batch.studentIdPrefix);
+          const existing = await tx.user.findMany({ where: { studentCode: { startsWith: prefix } }, select: { studentCode: true } });
+          const studentCode = nextStudentIdForPrefix(prefix, existing.flatMap((item) => item.studentCode ? [item.studentCode] : []));
+          await tx.user.update({ where: { id: enrollment.userId }, data: { studentCode } });
+        }
+        return row;
+      });
       break;
+    }
     case "assignments": {
       const d = fields.assignments.parse(data);
       const subjects = d.subjectIds ?? [d.subjectId!];

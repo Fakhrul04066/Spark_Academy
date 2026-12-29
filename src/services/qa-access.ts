@@ -178,7 +178,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
         subject: { select: { name: true } },
         qaChapter: { select: { name: true } },
         qaImages: { orderBy: { position: "asc" }, select: { attachmentId: true } },
-        qaSignals: { where: { userId: u.id }, select: { sameDoubt: true, understood: true } },
+        qaSignals: { where: student ? { userId: u.id } : { understood: true }, select: { userId: true, sameDoubt: true, understood: true } },
         _count: { select: { qaDiscussionComments: true, qaSignals: { where: { sameDoubt: true } } } },
         replies: { orderBy: { createdAt: "asc" }, include: { user: { select: { role: true, ...(admin ? { name: true } : {}) } } } },
         bookmarks: { where: { userId: u.id }, select: { userId: true } },
@@ -211,7 +211,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
       commentCount: row._count.qaDiscussionComments,
       sameDoubtCount: row._count.qaSignals,
       sameDoubt: row.qaSignals[0]?.sameDoubt ?? false,
-      understood: row.qaSignals[0]?.understood ?? false,
+      understood: (student ? row.qaSignals[0] : row.qaSignals.find((signal) => signal.userId === row.userId))?.understood ?? false,
     })),
   };
 }

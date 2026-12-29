@@ -276,6 +276,14 @@ describe("Database-backed permissions and workflows", () => {
       const adminView = await readQa(f.admin, query);
       expect(adminView.items[0].asker?.name).toBe("student");
       expect(adminView.items[0].replies[0].responderName).toBe("teacher");
+      await updateQaSignal(f.otherStudent, { questionId: question.id, action: "understood", value: true });
+      expect((await readQa(f.admin, query)).items[0].understood).toBe(false);
+      await updateQaSignal(f.student, { questionId: question.id, action: "understood", value: true });
+      expect((await readQa(f.admin, query)).items[0].understood).toBe(true);
+      await db.anonymousQuestion.update({ where: { id: question.id }, data: { publishedToTeachersAt: new Date() } });
+      expect((await readQa(f.teacher, query)).items[0].understood).toBe(true);
+      await updateQaSignal(f.student, { questionId: question.id, action: "understood", value: false });
+      expect((await readQa(f.admin, query)).items[0].understood).toBe(false);
       await db.anonymousQuestion.update({ where: { id: question.id }, data: { hidden: true } });
       expect((await readQa(f.otherStudent, query)).items).toHaveLength(0);
     } finally {

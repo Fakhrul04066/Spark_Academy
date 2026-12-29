@@ -285,7 +285,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           <li className="sq-step-done"><strong>Asked</strong><small>{timeAgo(item.createdAt)}</small></li>
           <li className={answered ? "sq-step-done" : undefined} aria-current={answered ? undefined : "step"}><strong>{pendingLabel}</strong><small>{answered ? "Reviewed" : "In queue"}</small></li>
           <li className={answered ? "sq-step-done" : undefined} aria-current={answered && !item.understood ? "step" : undefined}><strong>Answered</strong>{answered && <small>{timeAgo(item.replies[0].createdAt)}</small>}</li>
-          <li className={item.understood ? "sq-step-done" : undefined} aria-current={item.understood ? "step" : undefined}><strong>Understood</strong>{item.understood && <small>You</small>}</li>
+          <li className={item.understood ? "sq-step-done" : undefined} aria-current={item.understood ? "step" : undefined}><strong>Understood</strong>{item.understood && <small>Question asker</small>}</li>
         </ol>}
         {item.replies.map((reply) => <div className="sq-answer" key={reply.id}>
           <strong><CircleCheck size={17} /> {student ? "Answer" : reply.author === "Admin" ? "Admin’s answer" : "Teacher’s answer"}</strong>

@@ -143,6 +143,12 @@ function QaDiscussion({ questionId, canPost, onChange }: {
 export function QaPage({ student, admin = false }: { student: boolean; admin?: boolean }) {
   const [board, setBoard] = useState<Board>();
   const [tab, setTab] = useState(admin ? "queue" : "timeline");
+  const [linkedQuestion, setLinkedQuestion] = useState("");
+  useEffect(() => {
+    if (!admin) return;
+    const question = new URLSearchParams(window.location.search).get("question");
+    if (question) { setLinkedQuestion(question); setTab("timeline"); }
+  }, [admin]);
   const [term, setTerm] = useState("");
   const [subject, setSubject] = useState("");
   const [page, setPage] = useState(1);
@@ -161,6 +167,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
   useEffect(() => {
     const ctrl = new AbortController();
     const params = new URLSearchParams({ tab, q: term, subject, page: String(page) });
+    if (admin && linkedQuestion) params.set("question", linkedQuestion);
     const timer = setTimeout(() => {
       setLoading(true);
       setError("");
@@ -170,7 +177,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
         .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
     }, term ? 180 : 0);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [tab, term, subject, page, refresh]);
+  }, [tab, term, subject, page, refresh, admin, linkedQuestion]);
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -243,6 +250,7 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
       })}
     </div>
     {error && <p className="sq-notice" role="alert">{error}</p>}
+    {admin && linkedQuestion && <p className="sq-notice">Showing the question from your notification. <button type="button" onClick={() => setLinkedQuestion("")}>Show all questions</button></p>}
     <div className="sq-feed" aria-busy={loading}>
       {loading && <p role="status">Loading questions…</p>}
       {!loading && !error && !board?.items.length && <p className="sq-empty">No questions in this view yet.</p>}
@@ -296,6 +304,14 @@ export function QaPage({ student, admin = false }: { student: boolean; admin?: b
           {student && answered && <button type="button" disabled={busy} aria-pressed={item.saved} onClick={() => act("qa/bookmark", { questionId: item.id, saved: !item.saved })}><Bookmark size={16} /> {item.saved ? "Saved" : "Save Question"}</button>}
           {(!student || (item.mine && answered)) && <button type="button" disabled={busy || item.reported} onClick={() => act("questions", { id: item.id, reported: true }, "PATCH")}><Flag size={16} /> {item.reported ? "Reported" : "Report"}</button>}
           {!student && !item.hidden && <button type="button" disabled={busy} onClick={() => open(item)}><MessageCircle size={16} /> Answer</button>}
+          {admin && answered && (() => {
+            const digits = item.asker?.phone?.replace(/\D/g, "") || "";
+            const phone = /^01[3-9]\d{8}$/.test(digits) ? "88" + digits : /^8801[3-9]\d{8}$/.test(digits) ? digits : "";
+            const message = "Dear student, your Q&A question has been answered. Please log in to Spark Academy to view the answer: https://sparkacademyedu.com/student/questions";
+            return phone
+              ? <a className="btn secondary small" href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">Notify on WhatsApp</a>
+              : <span>Student phone number is missing or invalid. Update it in student management to notify on WhatsApp.</span>;
+          })()}
           {admin && !item.hidden && !item.publishedToTeachers && <button type="button" disabled={busy} onClick={() => act("questions", { id: item.id, publishToTeachers: true }, "PATCH")}>Publish to Teachers</button>}
           {admin && <button type="button" disabled={busy} onClick={() => act("questions", { id: item.id, hidden: !item.hidden }, "PATCH")}>{item.hidden ? "Restore Question" : "Hide Question"}</button>}
         </div>}

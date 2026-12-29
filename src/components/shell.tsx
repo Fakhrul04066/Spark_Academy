@@ -19,6 +19,7 @@ import {
   Menu,
   Sun,
   Moon,
+  Bell,
 } from "lucide-react";
 import { navigation } from "@/lib/navigation";
 import { GiftSpin } from "./gift-spin";
@@ -48,6 +49,30 @@ export function Shell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  useEffect(() => {
+    if (role !== "STUDENT" && role !== "ADMIN") return;
+    let active = true;
+    const refresh = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const response = await fetch("/api/notifications?page=1", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active && Number.isInteger(data.unreadCount) && data.unreadCount >= 0) setUnreadNotifications(data.unreadCount);
+      } catch { /* Keep the last known count if the connection is unavailable. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("notifications-updated", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("notifications-updated", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [role]);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   useEffect(() => {
     try {
@@ -140,6 +165,10 @@ export function Shell({
             )}
           </div>
           <div className="topbar-actions">
+            {(role === "STUDENT" || role === "ADMIN") && <Link className="btn secondary small notification-bell" href={`${base}/notifications`} aria-label={unreadNotifications ? `Notifications, ${unreadNotifications} unread` : "Notifications"} title="Notifications">
+              <Bell size={17} aria-hidden="true" />
+              {unreadNotifications > 0 && <span className="notification-bell-count" aria-hidden="true">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}
+            </Link>}
             {canSwitchWorkspace && <Link className="btn secondary small" href={role === "ADMIN" ? "/teacher" : "/admin"}>
               {role === "ADMIN" ? "Teacher workspace" : "Admin workspace"}
             </Link>}

@@ -1510,6 +1510,15 @@ export async function mutate(
           path: "/student/questions",
         },
       });
+      if (u.role === "TEACHER") {
+        const admins = await tx.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true } });
+        if (admins.length) await tx.notification.createMany({ data: admins.map(({ id }) => ({
+          userId: id,
+          title: "Q&A answer ready to notify",
+          message: "A teacher answered a student’s question. Open it to notify the student on WhatsApp.",
+          path: `/admin/questions?question=${encodeURIComponent(q.id)}`,
+        })) });
+      }
       return answer;
     });
     return { id: reply.id };

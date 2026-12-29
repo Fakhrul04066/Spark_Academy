@@ -239,7 +239,15 @@ describe("Database-backed permissions and workflows", () => {
     await expect(mutate(f.otherTeacher, "question-replies", "POST", reply)).rejects.toMatchObject({ status: 403 });
     await expect(mutate(f.teacher, "questions", "PATCH", publish)).rejects.toMatchObject({ status: 403 });
     await mutate(f.admin, "questions", "PATCH", publish);
+    await db.user.update({ where: { id: f.student.id }, data: { phone: "01857490036" } });
     await mutate(f.otherTeacher, "question-replies", "POST", reply);
+    const adminNotice = await db.notification.findFirst({ where: { userId: f.admin.id, title: "Q&A answer ready to notify", path: `/admin/questions?question=${f.question}` } });
+    expect(adminNotice).not.toBeNull();
+    const adminBoard = await readQa(f.admin, new URLSearchParams({ question: f.question }));
+    expect(adminBoard.items).toHaveLength(1);
+    expect(adminBoard.items[0].asker?.phone).toBe("01857490036");
+    const teacherBoard = await readQa(f.teacher, new URLSearchParams());
+    expect(JSON.stringify(teacherBoard)).not.toContain("01857490036");
     const rows = await getData(f.teacher, "questions", new URLSearchParams());
     const json = JSON.stringify(rows);
     expect(json).not.toContain(f.student.id);

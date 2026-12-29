@@ -153,10 +153,12 @@ export async function readQa(u: Actor, query: URLSearchParams) {
   const subjectFilter: Prisma.AnonymousQuestionWhereInput = subject && legacyBranches.length
     ? { OR: [{ subjectId: subject }, ...legacyBranches] }
     : subject ? { subjectId: subject } : {};
+  const questionId = admin ? query.get("question")?.trim().slice(0, 500) : null;
   const term = query.get("q")?.trim().slice(0, 100);
   const page = Math.max(1, Math.min(500, Math.trunc(Number(query.get("page")) || 1)));
   const where: Prisma.AnonymousQuestionWhereInput = { AND: [
     base,
+    questionId ? { id: questionId } : {},
     student && tab === "mine" ? own : {},
     student && tab === "saved" ? bookmarked : {},
     !student && tab === "queue" ? { ...pending, hidden: false, ...(admin ? { publishedToTeachersAt: null } : {}) } : {},
@@ -177,7 +179,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         batch: { select: { className: true } },
-        ...(admin ? { user: { select: { name: true, studentCode: true } } } : {}),
+        ...(admin ? { user: { select: { name: true, studentCode: true, phone: true } } } : {}),
         subject: { select: { name: true } },
         qaChapter: { select: { name: true } },
         qaImages: { orderBy: { position: "asc" }, select: { attachmentId: true } },
@@ -204,7 +206,7 @@ export async function readQa(u: Actor, query: URLSearchParams) {
     hasMore: rows.length > PAGE_SIZE,
     items: rows.slice(0, PAGE_SIZE).map((row) => ({
       ...anonymousQuestion(row), className: row.batch.className, subject: curriculumDisplaySubject(row.subject.name, row.batch.className, row.qaChapter?.name), mine: row.userId === u.id,
-      ...(admin ? { asker: row.user ? { name: row.user.name, studentCode: row.user.studentCode } : null } : {}),
+      ...(admin ? { asker: row.user ? { name: row.user.name, studentCode: row.user.studentCode, phone: row.user.phone } : null } : {}),
       replies: anonymousQuestion(row).replies.map((reply, index) => ({ ...reply, ...(admin ? { responderName: row.replies[index].user.name } : {}) })),
       publishedToTeachers: row.publishedToTeachersAt !== null,
       hidden: row.hidden,

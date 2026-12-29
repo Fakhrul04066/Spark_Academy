@@ -254,6 +254,34 @@ describe("Database-backed permissions and workflows", () => {
     expect(json).not.toContain(f.otherTeacher.id);
     expect(json).toContain("Anonymous Teacher");
   });
+  it("shares existing and new Q&A within the same batch without revealing identities", async () => {
+    const f = fixtures;
+    const topic = `Batch visibility ${crypto.randomUUID()}`;
+    const question = await db.anonymousQuestion.create({ data: {
+      batchId: f.batch, subjectId: f.subject, userId: f.student.id,
+      topic, text: "How does this work?", shareWithClass: false, shareWhilePending: false,
+    } });
+    const query = new URLSearchParams({ q: topic });
+    expect((await readQa(f.otherStudent, query)).items).toHaveLength(0);
+    await db.enrollment.create({ data: { userId: f.otherStudent.id, batchId: f.batch } });
+    try {
+      const pending = await readQa(f.otherStudent, query);
+      expect(pending.items).toHaveLength(1);
+      expect(pending.items[0]).not.toHaveProperty("asker");
+      expect(JSON.stringify(pending.items[0])).not.toContain(f.student.id);
+      await db.questionReply.create({ data: { questionId: question.id, userId: f.teacher.id, text: "An explanation." } });
+      const studentView = await readQa(f.otherStudent, query);
+      expect(studentView.items[0].replies[0]).toMatchObject({ text: "An explanation.", author: "Anonymous Teacher" });
+      expect(JSON.stringify(studentView.items[0])).not.toContain(f.teacher.id);
+      const adminView = await readQa(f.admin, query);
+      expect(adminView.items[0].asker?.name).toBe("student");
+      expect(adminView.items[0].replies[0].responderName).toBe("teacher");
+      await db.anonymousQuestion.update({ where: { id: question.id }, data: { hidden: true } });
+      expect((await readQa(f.otherStudent, query)).items).toHaveLength(0);
+    } finally {
+      await db.enrollment.delete({ where: { userId_batchId: { userId: f.otherStudent.id, batchId: f.batch } } });
+    }
+  });
   it("upserts attendance without duplicate student records", async () => {
     const f = fixtures;
     const body = {
@@ -451,11 +479,8 @@ describe("Database-backed permissions and workflows", () => {
     expect((await readQa(f.otherStudent, new URLSearchParams())).remaining).toBe(0);
     const questionId = accepted.value.id;
     if (!questionId) throw new Error("The accepted submission did not return a question ID.");
-    await expect(saveQa(f.student, { questionId, saved: true })).rejects.toMatchObject({ status: 403 });
+    await saveQa(f.student, { questionId, saved: true });
     const voterQuota = (await readQa(f.student, new URLSearchParams())).remaining;
-    await expect(updateQaSignal(f.student, { questionId, action: "sameDoubt", value: true })).rejects.toMatchObject({ status: 403 });
-    await mutate(f.otherStudent, "questions", "PATCH", { id: questionId, shareWithClass: true, shareWhilePending: true });
-    await expect(updateQaSignal(f.student, { questionId, action: "sameDoubt", value: true })).rejects.toMatchObject({ status: 403 });
     await mutate(f.admin, "questions", "PATCH", { id: questionId, publishToTeachers: true });
     await updateQaSignal(f.student, { questionId, action: "sameDoubt", value: true });
     const pending = await readQa(f.student, new URLSearchParams());
@@ -466,7 +491,7 @@ describe("Database-backed permissions and workflows", () => {
     await updateQaSignal(f.student, { questionId, action: "sameDoubt", value: false });
     expect((await readQa(f.student, new URLSearchParams())).items.find((item) => item.id === questionId)).toMatchObject({ sameDoubt: false, sameDoubtCount: 0 });
     await mutate(f.otherStudent, "questions", "PATCH", { id: questionId, shareWhilePending: false });
-    expect((await readQa(f.student, new URLSearchParams())).items.some((item) => item.id === questionId)).toBe(false);
+    expect((await readQa(f.student, new URLSearchParams())).items.some((item) => item.id === questionId)).toBe(true);
 
     await mutate(f.admin, "question-replies", "POST", { questionId, text: "By Newton's second law." });
     await saveQa(f.student, { questionId, saved: true });

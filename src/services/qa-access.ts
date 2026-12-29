@@ -74,11 +74,6 @@ export async function createQaQuestion(
 
 const classQuestions = (batchIds: string[]): Prisma.AnonymousQuestionWhereInput => ({
   batchId: { in: batchIds },
-  shareWithClass: true,
-  OR: [
-    { shareWhilePending: true, publishedToTeachersAt: { not: null } },
-    { replies: { some: {} } },
-  ],
 });
 
 export function checkQaStaffAccess(u: Actor, question: { publishedToTeachersAt: Date | null }) {

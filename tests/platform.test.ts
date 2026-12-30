@@ -169,6 +169,19 @@ describe("Database-backed permissions and workflows", () => {
       batchId: f.batch,
       order: 0,
     });
+    const lessonNotices = await db.notification.findMany({ where: { title: "New Spark Hub lesson", message: "Newton’s laws" } });
+    expect(lessonNotices.filter((item) => item.userId === f.student.id)).toHaveLength(1);
+    expect(lessonNotices.some((item) => item.userId === f.otherStudent.id)).toBe(false);
+    expect(lessonNotices[0].path).toBe("/student/lessons");
+    const resourceTitle = `Batch notes ${crypto.randomUUID()}`;
+    await mutate(f.teacher, "resources", "POST", {
+      title: resourceTitle, type: "PDF", url: "https://example.com/notes.pdf",
+      chapterId: f.chapter, batchId: f.batch,
+    });
+    const resourceNotices = await db.notification.findMany({ where: { title: "New study material", message: resourceTitle } });
+    expect(resourceNotices.filter((item) => item.userId === f.student.id)).toHaveLength(1);
+    expect(resourceNotices.some((item) => item.userId === f.otherStudent.id)).toBe(false);
+    expect(resourceNotices[0].path).toBe("/student/resources");
     await mutate(f.student, "progress", "POST", {
       lessonId: lesson.id,
       completed: true,
@@ -513,6 +526,17 @@ describe("Database-backed permissions and workflows", () => {
     expect((await readQa(f.student, new URLSearchParams())).remaining).toBe(voterQuota);
     await manageQaAccess(f.admin, { ...access, expiresOn: null });
     await expect(mutate(f.otherStudent, "questions", "POST", question)).rejects.toMatchObject({ status: 403 });
+  });
+  it("allows enrolled students to create English revision topics without a teacher assignment", async () => {
+    const f = fixtures;
+    const subject = await db.subject.upsert({ where: { name: "English" }, create: { name: "English" }, update: {} });
+    const chapter = await db.chapter.upsert({ where: { subjectId_name: { subjectId: subject.id, name: "Grammar" } }, create: { name: "Grammar", subjectId: subject.id, hiddenFromCatalog: true }, update: {} });
+    const topic = { chapterId: chapter.id, name: "Tenses", learningDate: dhakaDate(), status: "RED" };
+    await expect(mutate(f.otherStudent, "revision", "POST", topic)).rejects.toMatchObject({ status: 403 });
+    const created = await mutate(f.student, "revision", "POST", topic);
+    expect(created.id).toBeTruthy();
+    const catalog = await getData(f.student, "catalog", new URLSearchParams()) as { revisionSubjectIds: string[] };
+    expect(catalog.revisionSubjectIds).toContain(subject.id);
   });
   it("creates, resumes, autosaves and grades an exam without leaking answer keys", async () => {
     const f = fixtures;

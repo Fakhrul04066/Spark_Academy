@@ -8,7 +8,7 @@ import { BLOOD_GROUPS } from "@/lib/profile";
 import { learningResourceTypes } from "@/lib/learning-resources";
 import { hideMergedLegacySubjects } from "@/lib/curriculum-data";
 import { enrollmentSubjectGroups, selectedEnrollmentSubjectIds } from "@/lib/enrollment-subject-groups";
-import { resourceSubjectGroups } from "@/lib/resource-subjects";
+import { resourceSubjectGroups, revisionSubjectGroups } from "@/lib/resource-subjects";
 import { annualStudentIdPrefix } from "@/lib/student-id";
 
 import Link from "next/link";
@@ -1539,6 +1539,15 @@ function RecordForm({
     const original = (catalog.subjects || []).find((subject: Row) => subject.id === value.subjectId);
     if (original) classSubjectOptions.push({ id: original.id, name: original.name });
   }
+  const [revisionSubject, setRevisionSubject] = useState("");
+  const [revisionChapter, setRevisionChapter] = useState(value?.chapterId ?? "");
+  const revisionGroups = module === "revision" ? revisionSubjectGroups(
+    (catalog.subjects || []).filter((subject: Row) => (catalog.revisionSubjectIds || []).includes(subject.id)),
+    (catalog.batches || []).map((batch: Row) => batch.className),
+    value?.chapterId,
+  ) : [];
+  const selectedRevisionSubject = revisionSubject || revisionGroups.find((group) => group.chapters.some((chapter) => chapter.id === revisionChapter))?.label || "";
+  const revisionChapters = revisionGroups.find((group) => group.label === selectedRevisionSubject)?.chapters || [];
   const [resourceBatch, setResourceBatch] = useState(value?.batchId ?? "");
   const [resourceSubject, setResourceSubject] = useState<string | null>(null);
   const [resourceChapter, setResourceChapter] = useState(value?.chapterId ?? "");
@@ -1655,6 +1664,7 @@ function RecordForm({
       <div className="grid two">
         {fields.map((f) => (
           <Fragment key={f.key}>
+          {module === "revision" && f.key === "chapterId" && <label className="label">Subject<select aria-label="Subject" className="input" required value={selectedRevisionSubject} onChange={(event) => { setRevisionSubject(event.target.value); setRevisionChapter(""); }}><option value="" disabled>Choose subject</option>{revisionGroups.map((group) => <option key={group.label} value={group.label}>{group.label}</option>)}</select></label>}
           {module === "resources" && f.key === "chapterId" && <label className="label">Subject<select aria-label="Subject" className="input" required value={selectedResourceSubject} disabled={!resourceBatch} onChange={(event) => { setResourceSubject(event.target.value); setResourceChapter(""); }}><option value="" disabled>Choose subject</option>{resourceGroups.map((group) => <option key={group.label} value={group.label}>{group.label}</option>)}</select></label>}
           <label className="label">
             {f.label}
@@ -1664,14 +1674,14 @@ function RecordForm({
                 className="input"
                 name={f.key}
                 required
-                {...(module === "resources" && f.key === "batchId" ? { value: resourceBatch } : module === "resources" && f.key === "chapterId" ? { value: resourceChapter, disabled: !selectedResourceSubject } : module === "class-records" && f.key === "subjectId" ? { value: classSelection.subjectId, disabled: !classSelection.batchId } : { defaultValue: value?.[f.key] || (f.key === "payment" ? "Unpaid" : "") })}
-                onChange={module === "resources" && f.key === "batchId" ? (event) => { setResourceBatch(event.target.value); setResourceSubject(""); setResourceChapter(""); } : module === "resources" && f.key === "chapterId" ? (event) => setResourceChapter(event.target.value) : module === "enrollments" && f.key === "batchId" ? (event) => { setEnrollmentBatch(event.target.value); setSubjectOverrides({}); } : module === "class-records" && ["teacherId", "batchId", "subjectId"].includes(f.key) ? (event) => { const selected = event.target.value; setClassSelection((previous) => ({ ...previous, [f.key]: selected, ...(f.key === "batchId" && selected !== previous.batchId ? { subjectId: "" } : {}) })); if (f.key === "teacherId") { const teacher = (catalog.teachers || []).find((item: Row) => item.id === selected); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } } : undefined}
+                {...(module === "revision" && f.key === "chapterId" ? { value: revisionChapter, disabled: !selectedRevisionSubject } : module === "resources" && f.key === "batchId" ? { value: resourceBatch } : module === "resources" && f.key === "chapterId" ? { value: resourceChapter, disabled: !selectedResourceSubject } : module === "class-records" && f.key === "subjectId" ? { value: classSelection.subjectId, disabled: !classSelection.batchId } : { defaultValue: value?.[f.key] || (f.key === "payment" ? "Unpaid" : "") })}
+                onChange={module === "revision" && f.key === "chapterId" ? (event) => setRevisionChapter(event.target.value) : module === "resources" && f.key === "batchId" ? (event) => { setResourceBatch(event.target.value); setResourceSubject(""); setResourceChapter(""); } : module === "resources" && f.key === "chapterId" ? (event) => setResourceChapter(event.target.value) : module === "enrollments" && f.key === "batchId" ? (event) => { setEnrollmentBatch(event.target.value); setSubjectOverrides({}); } : module === "class-records" && ["teacherId", "batchId", "subjectId"].includes(f.key) ? (event) => { const selected = event.target.value; setClassSelection((previous) => ({ ...previous, [f.key]: selected, ...(f.key === "batchId" && selected !== previous.batchId ? { subjectId: "" } : {}) })); if (f.key === "teacherId") { const teacher = (catalog.teachers || []).find((item: Row) => item.id === selected); setClassAmount(teacher?.classRateMinor == null ? "" : (teacher.classRateMinor / 100).toFixed(2)); } } : undefined}
               >
                 <option value="" disabled>
                   Choose {f.label.toLowerCase()}
                 </option>
                 {(
-                  (module === "resources" && f.key === "chapterId" ? resourceChapters : null) ||
+                  (module === "revision" && f.key === "chapterId" ? revisionChapters : module === "resources" && f.key === "chapterId" ? resourceChapters : null) ||
                   f.options?.map((v) => ({ id: v, name: v })) ||
                   choices(f.source!)
                 ).map((v: Row) => (

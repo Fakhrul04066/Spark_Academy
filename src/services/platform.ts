@@ -220,6 +220,7 @@ export async function getData(
                       },
                     },
                     { assignments: { some: { batchId: { in: ids } } } },
+                    ...(ids.length ? [{ name: "English" }] : []),
                   ],
                 }
               : {},
@@ -259,7 +260,13 @@ export async function getData(
             orderBy: [{ releaseAt: "desc" }, { id: "asc" }],
           })
         : [];
-      return { subjects, batches, teachers, students, assignmentTeachers, resultExams };
+      const revisionSubjectIds = u.role === "STUDENT"
+        ? [...new Set([
+            ...(await db.teacherAssignment.findMany({ where: { batchId: { in: ids } }, select: { subjectId: true }, distinct: ["subjectId"] })).map(({ subjectId }) => subjectId),
+            ...subjects.filter((subject) => ids.length && subject.name === "English").map((subject) => subject.id),
+          ])]
+        : [];
+      return { subjects, batches, teachers, students, assignmentTeachers, resultExams, revisionSubjectIds };
     }
     case "profile": {
       const profile = await db.user.findUnique({
@@ -877,13 +884,14 @@ async function notifyBatch(
   title: string,
   message: string,
   path: string,
+  tx: Prisma.TransactionClient = db,
 ) {
-  const users = await db.enrollment.findMany({
+  const users = await tx.enrollment.findMany({
     where: { batchId },
     select: { userId: true },
   });
   if (users.length)
-    await db.notification.createMany({
+    await tx.notification.createMany({
       data: users.map((x) => ({ userId: x.userId, title, message, path })),
     });
 }
@@ -1320,13 +1328,11 @@ export async function mutate(
     const chapter = await db.chapter.findUniqueOrThrow({
       where: { id: data.chapterId },
     });
+    const enrolledBatches = await batchIds(u);
+    const english = await db.subject.findFirst({ where: { id: chapter.subjectId, name: "English" }, select: { id: true } });
     check(
-      await db.teacherAssignment.findFirst({
-        where: {
-          batchId: { in: await batchIds(u) },
-          subjectId: chapter.subjectId,
-        },
-      }),
+      (english && enrolledBatches.length > 0 && ["Grammar", "Passage/Written Part"].includes(chapter.name)) ||
+      await db.teacherAssignment.findFirst({ where: { batchId: { in: enrolledBatches }, subjectId: chapter.subjectId } }),
     );
     return db.$transaction(async (tx) => {
       const topic = await tx.revisionTopic.create({
@@ -1727,22 +1733,24 @@ export async function mutate(
     }
     case "lessons": {
       const d = fields.lessons.parse(data);
-      result = target
-        ? await db.lesson.update({ where: { id: target }, data: d })
-        : await db.lesson.create({ data: d });
+      result = await db.$transaction(async (tx) => {
+        const lesson = target
+          ? await tx.lesson.update({ where: { id: target }, data: d })
+          : await tx.lesson.create({ data: d });
+        if (!target) await notifyBatch(d.batchId, "New Spark Hub lesson", d.title, "/student/lessons", tx);
+        return lesson;
+      });
       break;
     }
     case "resources": {
       const d = fields.resources.parse(data);
-      result = target
-        ? await db.learningResource.update({ where: { id: target }, data: d })
-        : await db.learningResource.create({ data: d });
-      await notifyBatch(
-        d.batchId,
-        "New study material",
-        d.title,
-        "/student/resources",
-      );
+      result = await db.$transaction(async (tx) => {
+        const material = target
+          ? await tx.learningResource.update({ where: { id: target }, data: d })
+          : await tx.learningResource.create({ data: d });
+        await notifyBatch(d.batchId, "New study material", d.title, "/student/resources", tx);
+        return material;
+      });
       break;
     }
     case "routines": {
